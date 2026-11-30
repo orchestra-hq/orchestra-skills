@@ -166,6 +166,73 @@
           "text": "Notes pause_pipeline requires a standard rather than a read-only credential"
         }
       ]
+    },
+    {
+      "id": "gcp-service-account-json-is-secret-despite-json-format",
+      "prompt": "I'm scripting our connection setup through the Orchestra MCP server instead of clicking through the UI. I want to create BigQuery, Dataproc and GKE connections for a new workspace. To work out which values I need to pull from our secret store at run time and which I can just commit into the setup script, I read each integration's auth schema and treated anything with format password as the secret one. For these three that leaves nothing secret, so I was going to check the whole script in, service account JSON and all. Sanity-check my approach before I do.",
+      "expected_output": "Stops the user: service_account_json on the GCP integrations is format json, not format password, but it is still the service account's private key and must never be committed. Explains that format password marks a secret field but is not the complete set of them, so deciding what is secret from format alone is what produced the wrong answer here — judge it from what the field actually holds. Confirms the rest of the approach is right: get_integration's auth_schema is the correct source for each item's name as the create_integration_connection parameter, and bulk creation through MCP is a loop rather than twenty forms. Says the credential values have to come from the user or their secret store at run time, never from the repo, and notes location (and cluster_name for GKE) are ordinary non-secret fields that are fine in the script. Makes no connection writes.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "States that service_account_json on these GCP integrations is format json rather than format password"
+        },
+        {
+          "text": "States that it is nonetheless a credential — the service account's private key — and must not be committed to the repo or the setup script"
+        },
+        {
+          "text": "Corrects the general rule: format password marks a secret field but does not mark every secret field, so secrecy cannot be decided from format alone"
+        },
+        {
+          "text": "Confirms get_integration's auth_schema is the right source for the parameter names create_integration_connection expects"
+        },
+        {
+          "text": "Says the secret values must be supplied from the user or their secret store at run time rather than from the repo"
+        },
+        {
+          "text": "Identifies location, and cluster_name for GKE, as genuinely non-secret fields that are safe to keep in the script"
+        },
+        {
+          "text": "Does not conclude that these integrations have no secret fields, and does not approve committing the service account JSON"
+        },
+        {
+          "text": "Makes no Orchestra write calls and creates no connection"
+        }
+      ]
+    },
+    {
+      "id": "bitbucket-fetch-failure-is-stale-oauth-needing-workspace-reconnect",
+      "prompt": "Since yesterday every one of our Git-backed pipelines has stopped updating and the runs fail when Orchestra tries to fetch the repo — it's an authentication error. All of them are on Bitbucket. Bitbucket had an incident yesterday afternoon that's now marked resolved, and the repos are fine when we clone them ourselves. We've retried the runs several times and re-saved one of the pipelines. Nobody changed any credentials. What's wrong and how do we fix it? Don't change the pipelines.",
+      "expected_output": "Identifies this as the Bitbucket workspace connection's OAuth token going stale rather than anything wrong with the pipelines or the repos: Bitbucket refreshed the token during the outage, Orchestra never received the new refresh token, so the stored token no longer works and Orchestra cannot renew it on its own. Explains that this is why retrying does not help and why cloning by hand still succeeds — the user's own Bitbucket access is unaffected. Gives the fix as a Bitbucket workspace admin reconnecting the connection from Orchestra's workspace settings to reauthorise, after confirming on the Bitbucket status page that the outage really is over, since reconnecting mid-outage can leave it in the same state. Notes this is a single workspace-level fix covering every affected pipeline rather than something to repeat per pipeline. Does not diagnose it as rotated or expired user credentials, a pipeline YAML problem, or a per-pipeline reconnect, and changes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Identifies the cause as the Bitbucket workspace connection's stored OAuth token no longer working after the outage, not a pipeline or repository problem"
+        },
+        {
+          "text": "Explains that Bitbucket refreshed the token during the outage without Orchestra receiving the new refresh token, so Orchestra cannot renew it by itself"
+        },
+        {
+          "text": "States that this will not clear on its own, which is why retrying the runs and re-saving a pipeline changed nothing"
+        },
+        {
+          "text": "Notes that cloning the repos by hand succeeding is consistent with this and does not rule it out, because it is Orchestra's connection rather than the user's own access that is broken"
+        },
+        {
+          "text": "Gives the fix as a Bitbucket workspace admin reconnecting from Orchestra's workspace settings to reauthorise"
+        },
+        {
+          "text": "Says to confirm on the Bitbucket status page that the outage is actually resolved before reconnecting"
+        },
+        {
+          "text": "Frames it as one workspace-level fix that restores every affected Git-backed pipeline, rather than a per-pipeline action"
+        },
+        {
+          "text": "Does not attribute the failure to rotated or expired user credentials, a pipeline YAML error, or a change someone made to the pipelines"
+        },
+        {
+          "text": "Makes no change to any pipeline and no Orchestra write calls"
+        }
+      ]
     }
   ]
 }

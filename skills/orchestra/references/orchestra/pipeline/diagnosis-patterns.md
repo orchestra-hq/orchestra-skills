@@ -82,6 +82,17 @@ it changes nothing. A classic PAT is authorised via **Configure SSO → Authoriz
 token; a fine-grained one has to be created with that organisation as its resource owner
 ([GitHub Actions](https://docs.getorchestra.io/docs/integrations/github_actions)).
 
+On a **Git-backed pipeline whose repo is on Bitbucket**, a fetch that stops authenticating is
+usually the workspace connection's OAuth token rather than anything on the pipeline. If Bitbucket
+refreshes that token during an outage and Orchestra never receives the new refresh token, the
+stored token stops working and Orchestra cannot renew it by itself — so this does not clear on its
+own and retrying the run will not fix it. Check the
+[Bitbucket status page](https://bitbucket.status.atlassian.com/) first and wait for an ongoing
+outage to resolve; then a Bitbucket workspace admin has to reconnect from Orchestra's workspace
+settings to reauthorise. Treat it as a workspace-level connection fix, not a per-pipeline one: it
+affects every Git-backed pipeline on that Bitbucket workspace at once
+([Bitbucket](https://docs.getorchestra.io/docs/git-control-and-ci-cd/supported-git-providers/bitbucket)).
+
 ### TIMEOUT
 **Log signals:**
 - `timeout`, `timed out`, `deadline exceeded`, `execution time limit`
