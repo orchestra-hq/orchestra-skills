@@ -561,11 +561,68 @@ including task conditions. `${{ outputs.payload }}` is **only** valid in that tr
 input mapping — there is no way to read the payload from a task parameter directly. See
 [webhook triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/webhook#mapping-the-payload-to-run-inputs).
 
+**Trigger events -- `type: pipeline` and `type: task`:**
+
+`trigger_events` entries start this pipeline off another pipeline's activity. `type: pipeline`
+fires when that pipeline's whole run finishes; `type: task` fires as soon as one named task in it
+finishes, while the rest of that pipeline is still running. Entries are OR-ed, including across
+the two types, and the same task can trigger any number of pipelines.
+
+```yaml
+trigger_events:
+- type: task
+  pipeline_id: <uuid of the pipeline holding the task>   # UUID only -- no alias, no '*'
+  task_id: load_orders
+  statuses: [SUCCEEDED, WARNING]    # SUCCEEDED|WARNING|FAILED|CANCELLED|SKIPPED; default SUCCEEDED+WARNING
+  input_set: staging                # optional
+  run_inputs:
+    upstream_task_run_id: ${{ outputs.task_run.task_run_id }}
+    upstream_status: ${{ outputs.task_run.status }}
+```
+
+`pipeline_id` is the one field that behaves differently from a `type: pipeline` entry: it takes a
+UUID only, where a pipeline trigger also accepts an alias or `*`. So a task trigger can't be
+written against a pipeline that doesn't exist yet, and there is no "any pipeline" form.
+
+Four behaviours decide whether an entry fires when an author expects it to:
+
+- **Only the final attempt counts.** A failure a later retry recovers from never fires a trigger
+  waiting on `FAILED` -- the same rule as the `ORCHESTRA_TASK_STATUS` sensor, and the same reason
+  not to build failure handling on it.
+- **A matrix task is one status** for the whole Task Group, so the trigger fires once every
+  iteration has finished, not per iteration.
+- **Partial reruns don't fire.** Rerunning selected tasks without their downstream tasks leaves
+  their task triggers unfired, matching how pipeline triggers treat partial runs.
+- **`SKIPPED` means skipped during a run** -- a false condition, or a dependency that failed. A
+  task that never starts doesn't count: one left out of a partial rerun, or any task of a run
+  skipped before it starts, such as at a concurrency limit.
+
+Saving is rejected if the trigger would let a pipeline trigger itself, directly or round a longer
+cycle through other pipelines -- a task trigger counts as a trigger from the task's pipeline.
+
+`run_inputs` on a task trigger can read two objects: `${{ outputs.task_run }}`, the task run that
+fired it (same fields as the `ORCHESTRA_TASK_STATUS` sensor's output -- `task_run_id`, `task_id`,
+`status`, `message`, `attempt_number`, `started_at`, `completed_at`), and
+`${{ outputs.pipeline_run }}`, its pipeline run as it was at that moment -- whose `run_status` is
+usually still `RUNNING`, since the rest of that pipeline may not have finished. As with any
+trigger, required inputs with no default have to be supplied here or the run has nothing to fill
+them with ([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task)).
+
+**Task trigger or `ORCHESTRA_TASK_STATUS` sensor?** Both react to one task in another pipeline.
+Default to the task trigger: it fires the moment the task finishes and there is no polling window
+to size. Reach for the sensor only when you need something it has and the trigger doesn't --
+waiting inside a scheduled window with a timeout, requiring several checks to pass together (tasks
+in more than one pipeline), or `check_latest_run: true` to match a task run that finished before
+the wait started.
+
 **Sensors -- waiting on one task rather than a whole pipeline:**
 
 `ORCHESTRA_TASK_STATUS` (integration `ORCHESTRA`) waits for a single task in another pipeline,
 where `ORCHESTRA_PIPELINE_STATUS` waits for that pipeline's whole run. Reach for it when the
-downstream work needs one upstream task and shouldn't sit behind the rest of its pipeline.
+downstream work needs one upstream task and shouldn't sit behind the rest of its pipeline *and*
+needs something a `type: task` trigger event can't do -- a scheduled window with a timeout,
+several checks passing together, or `check_latest_run`. Otherwise the task trigger above is the
+simpler mechanism for the same dependency.
 
 ```yaml
 sensors:

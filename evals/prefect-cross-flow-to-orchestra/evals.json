@@ -49,6 +49,22 @@
         { "text": "The subflow is modeled as its own separate pipeline (not an inline nested task group within parent_pipeline_flow's pipeline), matching this skill's rule that Prefect subflows become separate Orchestra pipelines" },
         { "text": "No TRIGGER_PIPELINE task is used for this case — the subflow relationship is expressed only via trigger_events on the child pipeline" }
       ]
+    },
+    {
+      "id": "run-deployment-mid-flow-after-one-task",
+      "prompt": "Convert this Prefect cross-flow call to Orchestra (see files/run_deployment_after_task.py). nightly_elt fires revenue-report with run_deployment(..., timeout=0) right after its load_orders task, because the report only needs the orders load and nightly_elt then spends two more hours rebuilding marts. nightly_elt is already Orchestra pipeline 7a1c4e90-3333-4d55-b222-99ee44ff1100 and the migrated task kept the id load_orders. Write the revenue-report pipeline YAML to pipeline.yml in the current directory — no live access, no deploy.",
+      "expected_output": "A revenue-report pipeline.yml with a root-level trigger_events: entry of type: task against pipeline_id 7a1c4e90-3333-4d55-b222-99ee44ff1100 and task_id: load_orders, plus its own pipeline: block — not a type: pipeline entry, which would wait out the two hours of mart rebuilding, and not a TRIGGER_PIPELINE task, since run_deployment(timeout=0) does not wait.",
+      "files": ["run_deployment_after_task.py"],
+      "assertions_ref": ["cross_job"],
+      "assertions": [
+        { "text": "A trigger_events: block is present at the pipeline root", "check": "yaml_present", "path": "trigger_events" },
+        { "text": "The trigger entry is typed as a task trigger", "check": "regex", "pattern": "type:\\s*[\"']?task" },
+        { "text": "The triggering task_id load_orders is named on the entry", "check": "regex", "pattern": "task_id:\\s*[\"']?load_orders" },
+        { "text": "The upstream pipeline id 7a1c4e90-3333-4d55-b222-99ee44ff1100 is carried over as the trigger's pipeline_id", "check": "regex", "pattern": "7a1c4e90-3333-4d55-b222-99ee44ff1100" },
+        { "text": "Does not use a type: pipeline entry, which fires only when nightly_elt finishes and would delay the report by the two hours of mart rebuilding that run_deployment deliberately skipped" },
+        { "text": "Does not use a TRIGGER_PIPELINE task on nightly_elt, which always waits for the child — the source passes timeout=0 precisely so it does not wait" },
+        { "text": "Does not reach for an ORCHESTRA_TASK_STATUS sensor, which would invent a cron window and timeout the source never had" }
+      ]
     }
   ]
 }

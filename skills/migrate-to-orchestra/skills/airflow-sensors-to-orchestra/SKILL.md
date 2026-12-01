@@ -174,9 +174,22 @@ sensors:
           status: SUCCEEDED
 ```
 
-When `external_task_id` names a task instead of being `None`, use `ORCHESTRA_TASK_STATUS` -- it
-waits for that one task rather than the upstream pipeline's whole run, so downstream work starts
-without queueing behind the rest of the DAG:
+When `external_task_id` names a task instead of being `None`, the dependency is one task rather
+than the upstream pipeline's whole run. Prefer a root-level `trigger_events:` entry of
+`type: task` for that -- it fires the moment the task finishes, with no polling window to size:
+
+```yaml
+trigger_events:
+  - type: task
+    pipeline_id: "uuid-of-upstream-elt-pipeline"
+    task_id: load_orders          # the migrated name of external_task_id
+    statuses: [SUCCEEDED]
+```
+
+Use `ORCHESTRA_TASK_STATUS` instead when the conversion needs what a sensor adds and a task
+trigger has no form for: a scheduled window with `timeout_mins`, several checks that must pass
+together (one `ExternalTaskSensor` per upstream DAG, say), or `check_latest_run: true` for a task
+that may have finished before the wait started:
 
 ```yaml
       task-check:
@@ -189,12 +202,13 @@ without queueing behind the rest of the DAG:
           check_latest_run: false       # default: ignore runs that finished before the window
 ```
 
-Two behaviours differ from Airflow and are worth carrying into the conversion: Orchestra reads only
-the task's **final** attempt, so a failure a retry recovers from won't satisfy a check waiting on
-`FAILED`; and a task inside a matrix Task Group reports one status for the whole matrix, not one
-per iteration. `allowed_states=['failed']` on the Airflow side therefore does not convert
-faithfully when the upstream task has retries
-([Orchestra task sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/orchestra-task)).
+Two behaviours differ from Airflow and are worth carrying into the conversion, and they apply to
+the task trigger as much as to the sensor: Orchestra reads only the task's **final** attempt, so a
+failure a retry recovers from won't satisfy a wait on `FAILED`; and a task inside a matrix Task
+Group reports one status for the whole matrix, not one per iteration. `allowed_states=['failed']`
+on the Airflow side therefore does not convert faithfully when the upstream task has retries
+([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task),
+[Orchestra task sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/orchestra-task)).
 
 ### ADLS FileSensor → `ADLS_FILE`
 

@@ -51,17 +51,18 @@
       ]
     },
     {
-      "id": "external-task-sensor-single-task-not-trigger-events",
+      "id": "external-task-sensor-single-task-task-trigger",
       "prompt": "Convert this cross-DAG dependency to Orchestra (see files/external_task_sensor_single_task.py). marketing_attribution waits on the load_sessions task inside nightly_elt, which keeps running long after that task finishes. nightly_elt is Orchestra pipeline 2d7f6a93-1234-4ccc-8aaa-77bb11ee9900 and the task kept the id load_sessions. The upstream task has retries configured. Write the pipeline YAML to pipeline.yml in the current directory — no live access, no deploy.",
-      "expected_output": "A sensors: block with an ORCHESTRA_TASK_STATUS check against pipeline_id 2d7f6a93-1234-4ccc-8aaa-77bb11ee9900 and task_id: load_sessions, rather than a trigger_events: entry — trigger_events fires on the upstream pipeline completing and cannot express a dependency on one task. build_attribution stays a pipeline: task.",
+      "expected_output": "A trigger_events: entry of type: task against pipeline_id 2d7f6a93-1234-4ccc-8aaa-77bb11ee9900 with task_id: load_sessions — it fires while nightly_elt is still running, so the dependency on one task needs neither a type: pipeline entry nor a polling sensor. build_attribution stays a pipeline: task.",
       "files": ["external_task_sensor_single_task.py"],
       "assertions_ref": ["cross_job"],
       "assertions": [
-        { "text": "An ORCHESTRA_TASK_STATUS sensor check is used", "check": "regex", "pattern": "sensor_type:\\s*ORCHESTRA_TASK_STATUS" },
+        { "text": "A trigger_events: entry of type: task is used", "check": "regex", "pattern": "(?s)trigger_events:.*?type:\\s*[\"']?task" },
         { "text": "The watched task_id load_sessions is carried over", "check": "regex", "pattern": "task_id:\\s*[\"']?load_sessions" },
-        { "text": "The upstream pipeline id 2d7f6a93-1234-4ccc-8aaa-77bb11ee9900 is carried over", "check": "regex", "pattern": "2d7f6a93-1234-4ccc-8aaa-77bb11ee9900" },
-        { "text": "Does not model this as trigger_events:, which fires on the upstream pipeline completing and so cannot express a dependency on a single task" },
-        { "text": "timeout_mins is set and stays under the sensor's cron interval" },
+        { "text": "The upstream pipeline id 2d7f6a93-1234-4ccc-8aaa-77bb11ee9900 is carried over as the trigger's pipeline_id", "check": "regex", "pattern": "2d7f6a93-1234-4ccc-8aaa-77bb11ee9900" },
+        { "text": "Does not model this as a type: pipeline trigger event, which fires only once the whole upstream run finishes and so loses the point of depending on load_sessions alone" },
+        { "text": "Does not reach for an ORCHESTRA_TASK_STATUS sensor: nothing here needs the sensor's scheduled window, timeout_mins or check_latest_run, so the task trigger is the simpler mechanism" },
+        { "text": "Notes that only the upstream task's final attempt fires the trigger, so the configured retries mean an attempt that fails and is then recovered does not start marketing_attribution" },
         { "text": "build_attribution is still represented as a pipeline: task" }
       ]
     }
