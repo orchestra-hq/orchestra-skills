@@ -186,6 +186,11 @@ trigger_events:
     statuses: [SUCCEEDED]
 ```
 
+`task_id` is matched exactly and isn't validated when the trigger is saved, so a migrated name
+that doesn't match the converted upstream pipeline saves without an error and the trigger simply
+never fires. Check each one against that pipeline's YAML -- renaming tasks on the way out of
+Airflow is exactly how this happens.
+
 Use `ORCHESTRA_TASK_STATUS` instead when the conversion needs what a sensor adds and a task
 trigger has no form for: a scheduled window with `timeout_mins`, several checks that must pass
 together (one `ExternalTaskSensor` per upstream DAG, say), or `check_latest_run: true` for a task

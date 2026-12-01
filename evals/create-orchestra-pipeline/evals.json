@@ -1128,10 +1128,16 @@
           "text": "States that only load_orders' final attempt fires the trigger, so with retries configured a failed attempt that a retry recovers from does not start Revenue Report"
         },
         {
-          "text": "Notes that ${{ outputs.pipeline_run }} is available to run_inputs but its run_status is usually still RUNNING, since the rest of Nightly ELT has not finished when the trigger fires"
+          "text": "Notes that ${{ outputs.pipeline_run }} is available to run_inputs but is a snapshot of Nightly ELT's run as it was when the Revenue Report run started, whose run_status is usually still RUNNING because the rest of Nightly ELT has not finished"
         },
         {
-          "text": "Does not claim the trigger's pipeline_id can be a pipeline alias or '*' — unlike a type: pipeline entry, a task trigger takes a pipeline UUID only"
+          "text": "Does not present ${{ outputs.pipeline_run }} as Nightly ELT's final state, and does not suggest reading a completed run_status or end time from it"
+        },
+        {
+          "text": "Does not claim the trigger's pipeline_id can be a pipeline alias or '*' — unlike a type: pipeline entry, a task trigger takes the UUID of a pipeline in the same Orchestra account only"
+        },
+        {
+          "text": "Does not assume Orchestra will validate task_id against Nightly ELT when the pipeline is saved — a mistyped task id saves without error and the trigger never fires"
         }
       ]
     }

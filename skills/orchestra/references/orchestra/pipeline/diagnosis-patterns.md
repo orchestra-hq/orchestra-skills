@@ -66,6 +66,37 @@ separate root causes — diagnose the first failed task in the run.
 
 ---
 
+### NO_RUN — the pipeline never started
+
+**Signals:**
+- The complaint is that a pipeline didn't run, not that a run failed. There is no failed task run
+  and no error to read, because there is no run at all.
+- The pipeline is started by a `trigger_events` entry of `type: task`, and the upstream task did
+  finish in a status the trigger lists.
+
+**How to identify:** There is no log to search here, so check the trigger itself against the
+upstream pipeline. Orchestra does **not** validate a task trigger's `task_id` when you save it:
+the ID is matched exactly against a task in `pipeline_id`, and a trigger naming a task that
+doesn't exist saves without any error and then never fires. Compare the trigger's `task_id`
+character for character with the upstream pipeline's YAML. The usual causes are a typo, a task
+renamed in the upstream pipeline after the trigger was written, and — for a matrix
+[Task Group](https://docs.getorchestra.io/docs/core-concepts/tasks/task-groups) — naming the Task
+Group's own ID or one expanded iteration's ID instead of the task's ID inside the group. Neither
+of those is a task run that can fire a trigger.
+
+Rule the firing rules out before concluding the ID is wrong: only a task's **final** attempt
+fires, so a `FAILED` trigger stays quiet when a retry recovered the task; a partial rerun that
+omits the task doesn't fire its triggers; and `SKIPPED` fires only for a task skipped during a
+run, not for one that never started. Check `pipeline_id` too — it must be a pipeline UUID in the
+same Orchestra account, with no alias and no `*`.
+
+**Action:** Correct the `task_id` (or `pipeline_id`) in the pipeline YAML. Confirm the fix by
+running the upstream pipeline and checking the downstream one actually started — a saved trigger
+proves nothing, since the broken version saved just as cleanly
+([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task)).
+
+---
+
 ### AUTH_FAILURE
 **Log signals:**
 - `401`, `403`, `Unauthorized`, `Forbidden`, `Access Denied`

@@ -233,6 +233,44 @@
           "text": "Makes no change to any pipeline and no Orchestra write calls"
         }
       ]
+    },
+    {
+      "id": "task-trigger-never-fires-names-task-group-not-task",
+      "prompt": "Our 'Exec Dashboard Refresh' pipeline is supposed to start as soon as the dbt models finish in our Analytics pipeline, so we gave it a task trigger. Here is the trigger_events block from its YAML:\n\n```yaml\ntrigger_events:\n  - type: task\n    pipeline_id: 3f2b8c1e-5d4a-4b7e-9c61-2a8f0e7d4b19\n    task_id: dbt_transforms\n    statuses: [SUCCEEDED]\n```\n\nIn the Analytics pipeline, `dbt_transforms` is a Task Group with a matrix over three warehouses, and the dbt task inside it has the id `dbt_run`. Analytics has run successfully every night this week and every iteration succeeded, but Exec Dashboard Refresh has never started once — there is no run for it at all, failed or otherwise, and nothing in its history. Orchestra accepted the YAML without complaint. Is this an Orchestra bug? Tell me what's wrong; don't change anything yourself.",
+      "expected_output": "Diagnoses this as the trigger naming the Task Group's ID rather than a task's. `dbt_transforms` is the Task Group, which has no task run of its own, so nothing ever matches the trigger; the `task_id` has to be the task's own id inside the group, `dbt_run`. Explains why it looked fine: Orchestra does not validate `task_id` when the trigger is saved, so a trigger naming a task that doesn't exist saves cleanly and then silently never fires — the absence of any run, with no error anywhere, is the only symptom, and it is not a bug. Warns that the id of a single matrix iteration is equally wrong, since Orchestra builds those from the iteration's matrix value, and notes the corrected trigger fires once on dbt_run's overall status after every iteration has finished rather than once per warehouse. Says to verify by running Analytics and confirming Exec Dashboard Refresh actually starts, because saving the trigger proves nothing. Changes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Identifies the cause as task_id naming the Task Group dbt_transforms, which has no task run of its own and so can never fire the trigger"
+        },
+        {
+          "text": "Gives the fix as using the task's own id inside the Task Group, dbt_run, as the trigger's task_id"
+        },
+        {
+          "text": "States that Orchestra does not validate task_id when the trigger is saved, so a trigger naming a task that does not exist saves without an error and silently never fires"
+        },
+        {
+          "text": "Explains that this is why there is no failed run and no error to find — a trigger that produces no runs at all is the only symptom — and says it is not an Orchestra bug"
+        },
+        {
+          "text": "Warns that using the id of one expanded matrix iteration would be wrong too, because Orchestra builds those ids from the iteration's matrix value"
+        },
+        {
+          "text": "Notes the corrected trigger fires once on dbt_run's overall status once every matrix iteration has finished, not once per iteration"
+        },
+        {
+          "text": "Says to confirm the fix by running the upstream Analytics pipeline and checking Exec Dashboard Refresh actually starts, since the broken trigger saved just as cleanly"
+        },
+        {
+          "text": "Does not attribute the failure to the statuses list, to retry or final-attempt handling, or to a partial rerun, given every iteration succeeded on full nightly runs"
+        },
+        {
+          "text": "Does not recommend replacing the task trigger with an ORCHESTRA_TASK_STATUS sensor or a type: pipeline trigger, none of which is needed once task_id is correct"
+        },
+        {
+          "text": "Makes no change to any pipeline and no Orchestra write calls"
+        }
+      ]
     }
   ]
 }

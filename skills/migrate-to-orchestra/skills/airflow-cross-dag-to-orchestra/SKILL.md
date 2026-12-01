@@ -145,7 +145,9 @@ Carry two Orchestra behaviours into the conversion either way. Only the task's *
 counts, so `allowed_states=['failed']` does not convert faithfully when the upstream task
 retries — a failure a retry recovers from won't fire. And a task in a matrix Task Group reports
 one status for the whole matrix rather than per iteration, so it fires once every iteration has
-finished. A partial rerun of the upstream pipeline that leaves the task out doesn't fire it at
+finished; name it by its own `task_id` from inside the Task Group, not by the Task Group's ID or
+by one expanded iteration's ID, neither of which is a task run that can fire a trigger. A partial
+rerun of the upstream pipeline that leaves the task out doesn't fire it at
 all. Map what the downstream pipeline needs out of the triggering run with the trigger's
 `run_inputs` (`${{ outputs.task_run.status }}`, `${{ outputs.task_run.task_run_id }}`), or with
 `map_outputs` on a sensor check
@@ -279,7 +281,8 @@ pipeline:
 - **`trigger_events:` uses OR logic** — any single entry firing starts the pipeline. For AND logic (wait for both pipeline A and pipeline B), chain: trigger_events fires pipeline B, and pipeline A is a `TRIGGER_PIPELINE` task at the start of pipeline B.
 - **Sub-DAGs → prefer flattening** — if the sub-DAG is <5 tasks, just add them as stages in the parent pipeline. The trigger overhead of a separate pipeline isn't worth it for small workloads.
 - **`statuses` default** — if omitted, `trigger_events` fires on `SUCCEEDED` and `WARNING` only, for both entry types. Explicitly set `statuses: [SUCCEEDED]` if you don't want WARNING runs to trigger downstream.
-- **`type: task` takes a UUID only** — unlike `type: pipeline`, it accepts no alias and no `*`, so the upstream pipeline has to exist before the trigger can be written.
+- **`type: task` takes a UUID only** — unlike `type: pipeline`, it accepts no alias and no `*`, and the UUID has to be a pipeline in the same Orchestra account, so the upstream pipeline has to exist before the trigger can be written.
+- **`task_id` is matched exactly and never validated** — Orchestra doesn't check at save time that the task exists, so a trigger pointing at a task ID that doesn't saves cleanly and silently never fires. This bites hardest in a migration, where `external_task_id` values are being renamed into Orchestra task IDs: verify each `task_id` against the converted upstream pipeline's YAML, and after a run of the upstream pipeline confirm the downstream one actually started rather than assuming the trigger is wired.
 - **Circular dependencies** — Orchestra validates that pipelines don't form circular trigger chains, and counts a `type: task` entry as a trigger from the task's own pipeline. Plan your pipeline graph before converting.
 
 ## Adding Alerts

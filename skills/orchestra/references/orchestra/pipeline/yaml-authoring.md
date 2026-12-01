@@ -580,17 +580,29 @@ trigger_events:
     upstream_status: ${{ outputs.task_run.status }}
 ```
 
-`pipeline_id` is the one field that behaves differently from a `type: pipeline` entry: it takes a
-UUID only, where a pipeline trigger also accepts an alias or `*`. So a task trigger can't be
-written against a pipeline that doesn't exist yet, and there is no "any pipeline" form.
+`pipeline_id` is the one field that behaves differently from a `type: pipeline` entry: it takes
+the UUID of a pipeline in the same Orchestra account only, where a pipeline trigger also accepts
+an alias or `*`. So a task trigger can't be written against a pipeline that doesn't exist yet,
+there is no "any pipeline" form, and it can't reach a task in another account.
 
-Four behaviours decide whether an entry fires when an author expects it to:
+**Neither identifier is validated when you save.** `task_id` is matched exactly against the task
+in `pipeline_id`, and Orchestra doesn't check that such a task exists, so a trigger with a typo'd
+or renamed `task_id` saves cleanly and then simply never fires. There is no error to find
+afterwards — a trigger that produces no runs is the only symptom. Check the `task_id` against the
+upstream pipeline's YAML when you write it, and check it again whenever that pipeline's tasks are
+renamed.
+
+Five behaviours decide whether an entry fires when an author expects it to:
 
 - **Only the final attempt counts.** A failure a later retry recovers from never fires a trigger
   waiting on `FAILED` -- the same rule as the `ORCHESTRA_TASK_STATUS` sensor, and the same reason
   not to build failure handling on it.
 - **A matrix task is one status** for the whole Task Group, so the trigger fires once every
   iteration has finished, not per iteration.
+- **A matrix task is named by its own `task_id`** — the task's ID inside the Task Group, such as
+  `dbt_run`. Not the Task Group's ID, which has no task run of its own, and not the ID of a single
+  iteration, which Orchestra builds from that iteration's matrix value. Both of those save without
+  complaint (nothing validates `task_id`) and never fire.
 - **Partial reruns don't fire.** Rerunning selected tasks without their downstream tasks leaves
   their task triggers unfired, matching how pipeline triggers treat partial runs.
 - **`SKIPPED` means skipped during a run** -- a false condition, or a dependency that failed. A
@@ -603,8 +615,11 @@ cycle through other pipelines -- a task trigger counts as a trigger from the tas
 `run_inputs` on a task trigger can read two objects: `${{ outputs.task_run }}`, the task run that
 fired it (same fields as the `ORCHESTRA_TASK_STATUS` sensor's output -- `task_run_id`, `task_id`,
 `status`, `message`, `attempt_number`, `started_at`, `completed_at`), and
-`${{ outputs.pipeline_run }}`, its pipeline run as it was at that moment -- whose `run_status` is
-usually still `RUNNING`, since the rest of that pipeline may not have finished. As with any
+`${{ outputs.pipeline_run }}`, its pipeline run as it was when the triggered run started -- not as
+it was when the task finished -- whose `run_status` is usually still `RUNNING`, since the rest of
+that pipeline may not have finished. Don't treat that snapshot as the upstream run's final state;
+if the triggered pipeline needs that, wait for the run itself with a `type: pipeline` entry or an
+`ORCHESTRA_PIPELINE_STATUS` sensor. As with any
 trigger, required inputs with no default have to be supplied here or the run has nothing to fill
 them with ([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task)).
 
