@@ -27,11 +27,26 @@ Valid `sensor_type` values (SensorChecksEnum):
 > Check the enum against the live pipeline schema before emitting a value — it grows as
 > Orchestra adds sensor types, so a list memorised from an older conversion goes stale.
 
-An Automation watching one upstream *task* rather than a whole flow run maps to
-`ORCHESTRA_TASK_STATUS`, which takes `pipeline_id`, `task_id`, `statuses` and
-`check_latest_run`. It reads only the task's final attempt, so a failure a retry recovers
-from won't satisfy a check waiting on `FAILED`
-([Orchestra task sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/orchestra-task)).
+An Automation watching one upstream *task* rather than a whole flow run is not a sensor by
+default. Map it to a root-level `trigger_events:` entry of `type: task`, which takes `pipeline_id`
+(a UUID, not an alias), `task_id` and `statuses`, and starts this pipeline the moment that task
+finishes -- while the upstream run is still going, and with no polling window to size:
+
+```yaml
+trigger_events:
+  - type: task
+    pipeline_id: "uuid-of-upstream-pipeline"
+    task_id: load_orders
+    statuses: [SUCCEEDED]
+```
+
+Use the `ORCHESTRA_TASK_STATUS` sensor check instead -- same `pipeline_id`, `task_id` and
+`statuses`, plus `check_latest_run` -- when the Automation only makes sense inside a scheduled
+window with a timeout, needs several checks to pass together, or has to match a task run that
+finished before the wait began. Either way Orchestra reads only the task's final attempt, so a
+failure a retry recovers from won't satisfy a wait on `FAILED`
+([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task),
+[Orchestra task sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/orchestra-task)).
 
 ## Orchestra YAML Structure
 

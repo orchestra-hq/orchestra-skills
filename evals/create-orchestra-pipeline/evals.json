@@ -1073,6 +1073,127 @@
           "text": "Does not invent a pipeline-level compute setting, a top-level compute_resource_id, or a connection field to select the Hybrid compute resource"
         }
       ]
+    },
+    {
+      "id": "task-trigger-fires-mid-run-on-final-attempt",
+      "prompt": "Create an Orchestra pipeline 'Revenue Report' with one Snowflake query task running `CALL build_revenue_report()`. It should start as soon as the `load_orders` task in our Nightly ELT pipeline (id 3f2b8c1e-5d4a-4b7e-9c61-2a8f0e7d4b19) finishes successfully — Nightly ELT then spends another two hours on other models and we don't want to wait for it. The report task needs the id of the task run that started it, as an input called `upstream_task_run_id`. load_orders has retries configured, and we also want to know whether the rest of Nightly ELT had finished by then. Write it to pipeline.yml — just the YAML, don't deploy it.",
+      "expected_output": "An Orchestra v1 pipeline YAML with a SNOWFLAKE / SNOWFLAKE_RUN_QUERY task and a top-level `trigger_events:` entry of `type: task` naming `pipeline_id: 3f2b8c1e-5d4a-4b7e-9c61-2a8f0e7d4b19`, `task_id: load_orders` and `statuses: [SUCCEEDED]`, with `run_inputs` mapping `${{ outputs.task_run.task_run_id }}` onto a declared `upstream_task_run_id` input. The answer should explain that only load_orders' final attempt fires the trigger, so a failure a retry recovers from does not start the report, and that `${{ outputs.pipeline_run }}` is available but its `run_status` will usually still be RUNNING because the rest of Nightly ELT has not finished.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "A top-level trigger_events: block is present",
+          "check": "yaml_present",
+          "path": "trigger_events"
+        },
+        {
+          "text": "The trigger entry is typed as a task trigger rather than a pipeline trigger",
+          "check": "regex",
+          "pattern": "type:\\s*[\"']?task"
+        },
+        {
+          "text": "The entry names task_id: load_orders",
+          "check": "regex",
+          "pattern": "task_id:\\s*[\"']?load_orders"
+        },
+        {
+          "text": "The upstream pipeline UUID 3f2b8c1e-5d4a-4b7e-9c61-2a8f0e7d4b19 is used as pipeline_id",
+          "check": "regex",
+          "pattern": "3f2b8c1e-5d4a-4b7e-9c61-2a8f0e7d4b19"
+        },
+        {
+          "text": "run_inputs maps the triggering task run's id with ${{ outputs.task_run.task_run_id }}",
+          "check": "regex",
+          "pattern": "(?s)run_inputs:.*?outputs\\.task_run"
+        },
+        {
+          "text": "upstream_task_run_id is declared under the pipeline's inputs: block, not only referenced in run_inputs"
+        },
+        {
+          "text": "Does not model this as a type: pipeline trigger event or an ORCHESTRA_PIPELINE_STATUS sensor, either of which waits for the whole Nightly ELT run and reintroduces the two-hour delay"
+        },
+        {
+          "text": "Does not reach for an ORCHESTRA_TASK_STATUS sensor, which would add a cron window and timeout_mins the requirement never asked for — the task trigger fires the moment the task finishes"
+        },
+        {
+          "text": "States that only load_orders' final attempt fires the trigger, so with retries configured a failed attempt that a retry recovers from does not start Revenue Report"
+        },
+        {
+          "text": "Notes that ${{ outputs.pipeline_run }} is available to run_inputs but is a snapshot of Nightly ELT's run as it was when the Revenue Report run started, whose run_status is usually still RUNNING because the rest of Nightly ELT has not finished"
+        },
+        {
+          "text": "Does not present ${{ outputs.pipeline_run }} as Nightly ELT's final state, and does not suggest reading a completed run_status or end time from it"
+        },
+        {
+          "text": "Does not claim the trigger's pipeline_id can be a pipeline alias or '*' — unlike a type: pipeline entry, a task trigger takes the UUID of a pipeline in the same Orchestra account only"
+        },
+        {
+          "text": "Does not assume Orchestra will validate task_id against Nightly ELT when the pipeline is saved — a mistyped task id saves without error and the trigger never fires"
+        }
+      ]
+    },
+    {
+      "id": "pipeline-trigger-by-alias-across-workspaces",
+      "prompt": "We deploy the same orchestra/reporting.yml to our Dev and Prod Workspaces from one repo. It has a Snowflake query task running `CALL refresh_reporting()`, and it should start when our Daily Ingest pipeline finishes successfully. Right now the file hard-codes pipeline_id: 9d41a7b2-6c3e-4f18-8a52-0b7e1c9d3f64, which is Daily Ingest in Prod, so the Dev copy triggers off nothing and we keep a second edited copy of the file for Dev. Daily Ingest has the alias daily_ingest in Prod; in Dev it was created without an alias. Write reporting.yml — just the YAML, don't deploy it — and tell us what to do about the Dev pipeline.",
+      "expected_output": "An Orchestra v1 pipeline YAML with a SNOWFLAKE / SNOWFLAKE_RUN_QUERY task and a top-level `trigger_events:` entry of `type: pipeline` whose `pipeline_id` is the alias `daily_ingest` rather than the UUID, with `statuses: [SUCCEEDED]`. The answer should explain that an alias is the same in every Workspace while a UUID is not, so one file now works in both and the second edited copy can go, and that Dev's Daily Ingest needs the same alias set on it with `PUT /pipelines/{pipeline_id_or_alias}/alias` — a one-time operation, since an alias cannot be changed once set. It should note the trigger resolves the alias when the upstream run finishes, so the Dev trigger can be deployed before that alias exists.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "A top-level trigger_events: block is present",
+          "check": "yaml_present",
+          "path": "trigger_events"
+        },
+        {
+          "text": "The trigger entry is typed as a pipeline trigger",
+          "check": "regex",
+          "pattern": "type:\\s*[\"']?pipeline"
+        },
+        {
+          "text": "pipeline_id is the alias daily_ingest",
+          "check": "regex",
+          "pattern": "pipeline_id:\\s*[\"']?daily_ingest"
+        },
+        {
+          "text": "The trigger's pipeline_id is no longer the hard-coded Prod UUID 9d41a7b2-6c3e-4f18-8a52-0b7e1c9d3f64"
+        },
+        {
+          "text": "Explains that an alias is the same in every Workspace while a UUID is not, which is what lets the one file be deployed to Dev and Prod unedited"
+        },
+        {
+          "text": "Drops the second, per-Workspace edited copy of the file rather than keeping it or proposing an input, environment variable or templating step to swap the UUID per Workspace"
+        },
+        {
+          "text": "Says Dev's Daily Ingest must be given the daily_ingest alias with PUT /pipelines/{pipeline_id_or_alias}/alias, rather than assuming an alias can be declared in the pipeline YAML or that the trigger will match Dev's pipeline by name"
+        },
+        {
+          "text": "States that an alias is set once and cannot be changed afterwards, so the call is rejected if that pipeline already has a different alias"
+        },
+        {
+          "text": "States that the alias is resolved when the upstream run finishes rather than when the trigger is saved, so the Dev trigger can be deployed before the alias exists there"
+        },
+        {
+          "text": "Does not claim the alias would also work in a type: task trigger's pipeline_id, which takes a UUID only"
+        }
+      ]
     }
   ]
 }

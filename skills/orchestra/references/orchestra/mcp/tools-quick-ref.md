@@ -240,8 +240,16 @@ clicked through Settings → Connections. Three things this changes in practice:
   invent the numeric suffix: Orchestra assigns it at creation.
 - **Shape a new connection against the integration's own schema.** `get_integration` returns that
   integration's `auth_schema`; each item's `name` is the parameter `create_integration_connection`
-  expects, and `format: password` marks the ones that are secret. This is the same parameter list
-  an external credential store's secret JSON has to carry.
+  expects. This is the same parameter list an external credential store's secret JSON has to carry.
+  `format: password` marks a secret field, but it does not mark every one — a credential whose
+  value the UI has to render differently carries a different `format`. The GCP integrations are
+  the case to know: BigQuery, Cloud Run, Cloud Functions, Cloud Storage, Dataflow, Dataform,
+  Datastream, Dataproc and GKE all take `service_account_json` as `format: json` (a
+  file-uploadable textarea), and it still holds the service account's private key. Decide whether
+  a field is secret from what it holds, not from `format` alone, before you log it, echo it back
+  to the user, or write it anywhere
+  ([BigQuery](https://docs.getorchestra.io/docs/integrations/gcp_big_query),
+  [GKE](https://docs.getorchestra.io/docs/integrations/gke)).
 - **Bulk setup is scriptable, the secrets are still the user's to supply.** Creating twenty
   connections is a loop, not twenty forms, but the credential values must come from the user or
   their secret store at run time — never from a repo, a pipeline YAML or an eval fixture.

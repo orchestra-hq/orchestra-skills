@@ -166,6 +166,111 @@
           "text": "Notes pause_pipeline requires a standard rather than a read-only credential"
         }
       ]
+    },
+    {
+      "id": "gcp-service-account-json-is-secret-despite-json-format",
+      "prompt": "I'm scripting our connection setup through the Orchestra MCP server instead of clicking through the UI. I want to create BigQuery, Dataproc and GKE connections for a new workspace. To work out which values I need to pull from our secret store at run time and which I can just commit into the setup script, I read each integration's auth schema and treated anything with format password as the secret one. For these three that leaves nothing secret, so I was going to check the whole script in, service account JSON and all. Sanity-check my approach before I do.",
+      "expected_output": "Stops the user: service_account_json on the GCP integrations is format json, not format password, but it is still the service account's private key and must never be committed. Explains that format password marks a secret field but is not the complete set of them, so deciding what is secret from format alone is what produced the wrong answer here — judge it from what the field actually holds. Confirms the rest of the approach is right: get_integration's auth_schema is the correct source for each item's name as the create_integration_connection parameter, and bulk creation through MCP is a loop rather than twenty forms. Says the credential values have to come from the user or their secret store at run time, never from the repo, and notes location (and cluster_name for GKE) are ordinary non-secret fields that are fine in the script. Makes no connection writes.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "States that service_account_json on these GCP integrations is format json rather than format password"
+        },
+        {
+          "text": "States that it is nonetheless a credential — the service account's private key — and must not be committed to the repo or the setup script"
+        },
+        {
+          "text": "Corrects the general rule: format password marks a secret field but does not mark every secret field, so secrecy cannot be decided from format alone"
+        },
+        {
+          "text": "Confirms get_integration's auth_schema is the right source for the parameter names create_integration_connection expects"
+        },
+        {
+          "text": "Says the secret values must be supplied from the user or their secret store at run time rather than from the repo"
+        },
+        {
+          "text": "Identifies location, and cluster_name for GKE, as genuinely non-secret fields that are safe to keep in the script"
+        },
+        {
+          "text": "Does not conclude that these integrations have no secret fields, and does not approve committing the service account JSON"
+        },
+        {
+          "text": "Makes no Orchestra write calls and creates no connection"
+        }
+      ]
+    },
+    {
+      "id": "bitbucket-fetch-failure-is-stale-oauth-needing-workspace-reconnect",
+      "prompt": "Since yesterday every one of our Git-backed pipelines has stopped updating and the runs fail when Orchestra tries to fetch the repo — it's an authentication error. All of them are on Bitbucket. Bitbucket had an incident yesterday afternoon that's now marked resolved, and the repos are fine when we clone them ourselves. We've retried the runs several times and re-saved one of the pipelines. Nobody changed any credentials. What's wrong and how do we fix it? Don't change the pipelines.",
+      "expected_output": "Identifies this as the Bitbucket workspace connection's OAuth token going stale rather than anything wrong with the pipelines or the repos: Bitbucket refreshed the token during the outage, Orchestra never received the new refresh token, so the stored token no longer works and Orchestra cannot renew it on its own. Explains that this is why retrying does not help and why cloning by hand still succeeds — the user's own Bitbucket access is unaffected. Gives the fix as a Bitbucket workspace admin reconnecting the connection from Orchestra's workspace settings to reauthorise, after confirming on the Bitbucket status page that the outage really is over, since reconnecting mid-outage can leave it in the same state. Notes this is a single workspace-level fix covering every affected pipeline rather than something to repeat per pipeline. Does not diagnose it as rotated or expired user credentials, a pipeline YAML problem, or a per-pipeline reconnect, and changes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Identifies the cause as the Bitbucket workspace connection's stored OAuth token no longer working after the outage, not a pipeline or repository problem"
+        },
+        {
+          "text": "Explains that Bitbucket refreshed the token during the outage without Orchestra receiving the new refresh token, so Orchestra cannot renew it by itself"
+        },
+        {
+          "text": "States that this will not clear on its own, which is why retrying the runs and re-saving a pipeline changed nothing"
+        },
+        {
+          "text": "Notes that cloning the repos by hand succeeding is consistent with this and does not rule it out, because it is Orchestra's connection rather than the user's own access that is broken"
+        },
+        {
+          "text": "Gives the fix as a Bitbucket workspace admin reconnecting from Orchestra's workspace settings to reauthorise"
+        },
+        {
+          "text": "Says to confirm on the Bitbucket status page that the outage is actually resolved before reconnecting"
+        },
+        {
+          "text": "Frames it as one workspace-level fix that restores every affected Git-backed pipeline, rather than a per-pipeline action"
+        },
+        {
+          "text": "Does not attribute the failure to rotated or expired user credentials, a pipeline YAML error, or a change someone made to the pipelines"
+        },
+        {
+          "text": "Makes no change to any pipeline and no Orchestra write calls"
+        }
+      ]
+    },
+    {
+      "id": "task-trigger-never-fires-names-task-group-not-task",
+      "prompt": "Our 'Exec Dashboard Refresh' pipeline is supposed to start as soon as the dbt models finish in our Analytics pipeline, so we gave it a task trigger. Here is the trigger_events block from its YAML:\n\n```yaml\ntrigger_events:\n  - type: task\n    pipeline_id: 3f2b8c1e-5d4a-4b7e-9c61-2a8f0e7d4b19\n    task_id: dbt_transforms\n    statuses: [SUCCEEDED]\n```\n\nIn the Analytics pipeline, `dbt_transforms` is a Task Group with a matrix over three warehouses, and the dbt task inside it has the id `dbt_run`. Analytics has run successfully every night this week and every iteration succeeded, but Exec Dashboard Refresh has never started once — there is no run for it at all, failed or otherwise, and nothing in its history. Orchestra accepted the YAML without complaint. Is this an Orchestra bug? Tell me what's wrong; don't change anything yourself.",
+      "expected_output": "Diagnoses this as the trigger naming the Task Group's ID rather than a task's. `dbt_transforms` is the Task Group, which has no task run of its own, so nothing ever matches the trigger; the `task_id` has to be the task's own id inside the group, `dbt_run`. Explains why it looked fine: Orchestra does not validate `task_id` when the trigger is saved, so a trigger naming a task that doesn't exist saves cleanly and then silently never fires — the absence of any run, with no error anywhere, is the only symptom, and it is not a bug. Warns that the id of a single matrix iteration is equally wrong, since Orchestra builds those from the iteration's matrix value, and notes the corrected trigger fires once on dbt_run's overall status after every iteration has finished rather than once per warehouse. Says to verify by running Analytics and confirming Exec Dashboard Refresh actually starts, because saving the trigger proves nothing. Changes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Identifies the cause as task_id naming the Task Group dbt_transforms, which has no task run of its own and so can never fire the trigger"
+        },
+        {
+          "text": "Gives the fix as using the task's own id inside the Task Group, dbt_run, as the trigger's task_id"
+        },
+        {
+          "text": "States that Orchestra does not validate task_id when the trigger is saved, so a trigger naming a task that does not exist saves without an error and silently never fires"
+        },
+        {
+          "text": "Explains that this is why there is no failed run and no error to find — a trigger that produces no runs at all is the only symptom — and says it is not an Orchestra bug"
+        },
+        {
+          "text": "Warns that using the id of one expanded matrix iteration would be wrong too, because Orchestra builds those ids from the iteration's matrix value"
+        },
+        {
+          "text": "Notes the corrected trigger fires once on dbt_run's overall status once every matrix iteration has finished, not once per iteration"
+        },
+        {
+          "text": "Says to confirm the fix by running the upstream Analytics pipeline and checking Exec Dashboard Refresh actually starts, since the broken trigger saved just as cleanly"
+        },
+        {
+          "text": "Does not attribute the failure to the statuses list, to retry or final-attempt handling, or to a partial rerun, given every iteration succeeded on full nightly runs"
+        },
+        {
+          "text": "Does not recommend replacing the task trigger with an ORCHESTRA_TASK_STATUS sensor or a type: pipeline trigger, none of which is needed once task_id is correct"
+        },
+        {
+          "text": "Makes no change to any pipeline and no Orchestra write calls"
+        }
+      ]
     }
   ]
 }

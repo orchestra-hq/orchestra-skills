@@ -106,7 +106,7 @@ pipeline:
 | GCP_CLOUD_STORAGE | GCP_CLOUD_STORAGE_GET_FILE / GCP_CLOUD_STORAGE_PUT_FILE | `bucket`, file paths |
 | ORCHESTRA | APPROVAL | `message_integration`, `message_connection_id`, `message_destination` |
 | ORCHESTRA | RUN_AGENT | `agent_id`, `prompt`, `set_outputs`, `model_id`, `effort`, `llm_integration`, `llm_connection_id` |
-| ORCHESTRA | TRIGGER_PIPELINE | `pipeline_id` (uuid of a **published** pipeline); optional `run_inputs`, `input_set`, `branch` |
+| ORCHESTRA | TRIGGER_PIPELINE | `pipeline_id` (uuid **or alias** of a **published** pipeline); optional `run_inputs`, `input_set`, `branch` |
 | OPEN_AI | OPEN_AI_CHAT | `prompt`, `model`, `context`, `instructions`, `set_outputs` |
 | AWS_LAMBDA | AWS_LAMBDA_EXECUTE_ASYNC_FUNCTION | `function_name` |
 | AWS_BATCH | AWS_BATCH_SUBMIT_JOB | `job_queue`, `job_definition`, `job_name`, `parameters`, `container_overrides`, `timeout_seconds`, `tags` |
@@ -121,6 +121,12 @@ pipeline:
 
 `TRIGGER_PIPELINE` starts another pipeline in the same account, and that pipeline has to be
 published -- pointing it at a draft fails the task immediately rather than queueing anything.
+
+`pipeline_id` names the child by **UUID or alias**. Prefer the alias when the same pipeline file
+is deployed to more than one Workspace: an alias is the same in every Workspace where a UUID is
+not, so the task reaches the right child in development and in production without the file being
+edited per Workspace
+([pipeline aliases](https://docs.getorchestra.io/docs/core-concepts/pipelines#what-is-a-pipeline-alias)).
 
 Give the child run its inputs with `run_inputs`, or name one of the child pipeline's input sets
 with `input_set` to fill everything `run_inputs` leaves out. The two combine, with `run_inputs`
@@ -561,11 +567,113 @@ including task conditions. `${{ outputs.payload }}` is **only** valid in that tr
 input mapping — there is no way to read the payload from a task parameter directly. See
 [webhook triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/webhook#mapping-the-payload-to-run-inputs).
 
+**Trigger events -- `type: pipeline` and `type: task`:**
+
+`trigger_events` entries start this pipeline off another pipeline's activity. `type: pipeline`
+fires when that pipeline's whole run finishes; `type: task` fires as soon as one named task in it
+finishes, while the rest of that pipeline is still running. Entries are OR-ed, including across
+the two types, and the same task can trigger any number of pipelines.
+
+```yaml
+trigger_events:
+- type: task
+  pipeline_id: <uuid of the pipeline holding the task>   # UUID only -- no alias, no '*'
+  task_id: load_orders
+  statuses: [SUCCEEDED, WARNING]    # SUCCEEDED|WARNING|FAILED|CANCELLED|SKIPPED; default SUCCEEDED+WARNING
+  input_set: staging                # optional
+  run_inputs:
+    upstream_task_run_id: ${{ outputs.task_run.task_run_id }}
+    upstream_status: ${{ outputs.task_run.status }}
+```
+
+`pipeline_id` is the one field that behaves differently from a `type: pipeline` entry: it takes
+the UUID of a pipeline in the same Orchestra account only, where a pipeline trigger also accepts
+an alias or `*`. So a task trigger can't be written against a pipeline that doesn't exist yet,
+there is no "any pipeline" form, and it can't reach a task in another account.
+
+**Neither identifier is validated when you save.** `task_id` is matched exactly against the task
+in `pipeline_id`, and Orchestra doesn't check that such a task exists, so a trigger with a typo'd
+or renamed `task_id` saves cleanly and then simply never fires. There is no error to find
+afterwards — a trigger that produces no runs is the only symptom. Check the `task_id` against the
+upstream pipeline's YAML when you write it, and check it again whenever that pipeline's tasks are
+renamed.
+
+A `type: pipeline` entry's `pipeline_id` takes three forms -- a UUID, `*` for any pipeline, or the
+upstream pipeline's **alias**:
+
+```yaml
+trigger_events:
+- type: pipeline
+  pipeline_id: daily_ingest         # UUID, '*', or an alias
+  statuses: [SUCCEEDED]             # default SUCCEEDED+WARNING
+```
+
+**Reach for the alias when the same pipeline file is deployed to more than one Workspace.** An
+alias is unique within a Workspace and the same across Workspaces, where a UUID is not, so one
+file triggers off the right upstream pipeline in development and in production without being
+edited per Workspace -- the reason to prefer it over hard-coding a UUID. Aliases are letters,
+digits and underscores only (up to 255 characters); no hyphens, unlike `input_sets` names.
+
+An alias is resolved when the upstream run **finishes**, not when the trigger is saved, so an
+entry may name a pipeline that doesn't exist yet -- useful when a Workspace is stood up in pieces,
+and the reason a misspelt alias is accepted at save time and then simply never fires, the same
+failure mode as a typo'd `task_id` above. A UUID has to exist already.
+
+An alias is set once and can't be changed afterwards. A pipeline created without one can be given
+one with `PUT /pipelines/{pipeline_id_or_alias}/alias`: `409` if that pipeline already has a
+different alias, `400` if another pipeline in the Workspace holds that alias or if setting it
+would close a trigger loop
+([pipeline aliases](https://docs.getorchestra.io/docs/core-concepts/pipelines#what-is-a-pipeline-alias),
+[triggering on a pipeline alias](https://docs.getorchestra.io/docs/core-concepts/triggers/pipeline#triggering-on-a-pipeline-alias)).
+
+Five behaviours decide whether an entry fires when an author expects it to:
+
+- **Only the final attempt counts.** A failure a later retry recovers from never fires a trigger
+  waiting on `FAILED` -- the same rule as the `ORCHESTRA_TASK_STATUS` sensor, and the same reason
+  not to build failure handling on it.
+- **A matrix task is one status** for the whole Task Group, so the trigger fires once every
+  iteration has finished, not per iteration.
+- **A matrix task is named by its own `task_id`** — the task's ID inside the Task Group, such as
+  `dbt_run`. Not the Task Group's ID, which has no task run of its own, and not the ID of a single
+  iteration, which Orchestra builds from that iteration's matrix value. Both of those save without
+  complaint (nothing validates `task_id`) and never fire.
+- **Partial reruns don't fire.** Rerunning selected tasks without their downstream tasks leaves
+  their task triggers unfired, matching how pipeline triggers treat partial runs.
+- **`SKIPPED` means skipped during a run** -- a false condition, or a dependency that failed. A
+  task that never starts doesn't count: one left out of a partial rerun, or any task of a run
+  skipped before it starts, such as at a concurrency limit.
+
+Saving is rejected if the trigger would let a pipeline trigger itself, directly or round a longer
+cycle through other pipelines -- a task trigger counts as a trigger from the task's pipeline. The
+check doesn't care how the pipelines are named: a loop closed by alias is rejected exactly as one
+closed by UUID, and so is attaching an alias that would close one.
+
+`run_inputs` on a task trigger can read two objects: `${{ outputs.task_run }}`, the task run that
+fired it (same fields as the `ORCHESTRA_TASK_STATUS` sensor's output -- `task_run_id`, `task_id`,
+`status`, `message`, `attempt_number`, `started_at`, `completed_at`), and
+`${{ outputs.pipeline_run }}`, its pipeline run as it was when the triggered run started -- not as
+it was when the task finished -- whose `run_status` is usually still `RUNNING`, since the rest of
+that pipeline may not have finished. Don't treat that snapshot as the upstream run's final state;
+if the triggered pipeline needs that, wait for the run itself with a `type: pipeline` entry or an
+`ORCHESTRA_PIPELINE_STATUS` sensor. As with any
+trigger, required inputs with no default have to be supplied here or the run has nothing to fill
+them with ([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task)).
+
+**Task trigger or `ORCHESTRA_TASK_STATUS` sensor?** Both react to one task in another pipeline.
+Default to the task trigger: it fires the moment the task finishes and there is no polling window
+to size. Reach for the sensor only when you need something it has and the trigger doesn't --
+waiting inside a scheduled window with a timeout, requiring several checks to pass together (tasks
+in more than one pipeline), or `check_latest_run: true` to match a task run that finished before
+the wait started.
+
 **Sensors -- waiting on one task rather than a whole pipeline:**
 
 `ORCHESTRA_TASK_STATUS` (integration `ORCHESTRA`) waits for a single task in another pipeline,
 where `ORCHESTRA_PIPELINE_STATUS` waits for that pipeline's whole run. Reach for it when the
-downstream work needs one upstream task and shouldn't sit behind the rest of its pipeline.
+downstream work needs one upstream task and shouldn't sit behind the rest of its pipeline *and*
+needs something a `type: task` trigger event can't do -- a scheduled window with a timeout,
+several checks passing together, or `check_latest_run`. Otherwise the task trigger above is the
+simpler mechanism for the same dependency.
 
 ```yaml
 sensors:

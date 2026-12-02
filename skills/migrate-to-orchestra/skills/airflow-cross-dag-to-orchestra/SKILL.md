@@ -11,7 +11,7 @@ Airflow cross-DAG patterns — `TriggerDagRunOperator`, `ExternalTaskSensor`, `S
 
 1. **`TRIGGER_PIPELINE` task** — an explicit pipeline step that triggers another pipeline and waits for it to complete. Equivalent to `TriggerDagRunOperator(wait_for_completion=True)`.
 
-2. **`trigger_events:` block** — event-driven triggering at the pipeline root. When an upstream pipeline completes, this pipeline starts automatically. Equivalent to `ExternalTaskSensor` + DAG scheduling, but cleaner.
+2. **`trigger_events:` block** — event-driven triggering at the pipeline root. An entry of `type: pipeline` starts this pipeline when an upstream pipeline completes; `type: task` starts it when one named task in that pipeline finishes, without waiting for the rest of the run. Together they cover `ExternalTaskSensor` with and without `external_task_id`, and are cleaner than `ExternalTaskSensor` + DAG scheduling.
 
 ---
 
@@ -108,12 +108,12 @@ trigger_events:
   # fires when EITHER pipeline-a OR pipeline-b completes
 ```
 
-### `external_task_id` set → `ORCHESTRA_TASK_STATUS` sensor
+### `external_task_id` set → `trigger_events:` with `type: task`
 
-`trigger_events:` fires on the upstream *pipeline* finishing, so it has no answer for an
-`ExternalTaskSensor` that names one task. For that, use a sensor check of type
-`ORCHESTRA_TASK_STATUS` — downstream work then starts as soon as that task is done instead of
-waiting out the rest of the upstream DAG:
+An `ExternalTaskSensor` that names one task maps to a `trigger_events:` entry of `type: task`,
+which fires as soon as that task finishes while the rest of its pipeline keeps running. Downstream
+work then starts the moment the task is done instead of waiting out the rest of the upstream DAG,
+with no polling window to size:
 
 ```python
 # Airflow
@@ -127,35 +127,32 @@ wait_for_load = ExternalTaskSensor(
 
 ```yaml
 # Orchestra
-sensors:
-  orders_loaded:
-    name: Orders loaded
-    cron: '0 5 * * ? *'
-    timezone: UTC
-    timeout_mins: 180
-    checks:
-      load-orders-check:
-        integration: ORCHESTRA
-        sensor_type: ORCHESTRA_TASK_STATUS
-        parameters:
-          pipeline_id: "uuid-of-nightly-elt-pipeline"
-          task_id: load_orders
-          statuses: [SUCCEEDED]
-          check_latest_run: false
+trigger_events:
+  - type: task
+    pipeline_id: "uuid-of-nightly-elt-pipeline"   # UUID only — no alias, no '*'
+    task_id: load_orders
+    statuses: [SUCCEEDED]
 ```
 
-Choosing between the two: `trigger_events:` whenever the dependency really is the whole upstream
-run (cheaper, no polling window to size), `ORCHESTRA_TASK_STATUS` only when `external_task_id`
-pointed at a specific task.
+Choosing the mechanism: `type: pipeline` when the dependency really is the whole upstream run,
+`type: task` when `external_task_id` pointed at a specific task. Fall back to an
+`ORCHESTRA_TASK_STATUS` sensor check only when the conversion needs something a task trigger has
+no form for — the sensor's scheduled window and `timeout_mins`, several checks that must pass
+together (an `ExternalTaskSensor` per upstream DAG, say), or `check_latest_run: true` for a task
+that may already have finished.
 
-Carry two Orchestra behaviours into the conversion. Only the task's **final** attempt counts, so an
-`allowed_states=['failed']` sensor does not convert faithfully when the upstream task retries — a
-failure a retry recovers from won't fire the check. And a task in a matrix Task Group reports one
-status for the whole matrix rather than per iteration, so the check waits for every iteration.
-Map what the downstream pipeline needs out of the matched run with `map_outputs`
-(`${{ outputs.task_run.status }}`, `${{ outputs.task_run.task_run_id }}`), since there is no other
-way to read it
-([Orchestra task sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/orchestra-task)).
+Carry two Orchestra behaviours into the conversion either way. Only the task's **final** attempt
+counts, so `allowed_states=['failed']` does not convert faithfully when the upstream task
+retries — a failure a retry recovers from won't fire. And a task in a matrix Task Group reports
+one status for the whole matrix rather than per iteration, so it fires once every iteration has
+finished; name it by its own `task_id` from inside the Task Group, not by the Task Group's ID or
+by one expanded iteration's ID, neither of which is a task run that can fire a trigger. A partial
+rerun of the upstream pipeline that leaves the task out doesn't fire it at
+all. Map what the downstream pipeline needs out of the triggering run with the trigger's
+`run_inputs` (`${{ outputs.task_run.status }}`, `${{ outputs.task_run.task_run_id }}`), or with
+`map_outputs` on a sensor check
+([task triggers](https://docs.getorchestra.io/docs/core-concepts/triggers/task),
+[Orchestra task sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/orchestra-task)).
 
 ---
 
@@ -283,8 +280,10 @@ pipeline:
 - **`TRIGGER_PIPELINE` always waits** — unlike Airflow's `wait_for_completion=False` option, Orchestra always waits for the triggered pipeline before proceeding.
 - **`trigger_events:` uses OR logic** — any single entry firing starts the pipeline. For AND logic (wait for both pipeline A and pipeline B), chain: trigger_events fires pipeline B, and pipeline A is a `TRIGGER_PIPELINE` task at the start of pipeline B.
 - **Sub-DAGs → prefer flattening** — if the sub-DAG is <5 tasks, just add them as stages in the parent pipeline. The trigger overhead of a separate pipeline isn't worth it for small workloads.
-- **`statuses` default** — if omitted, `trigger_events` fires on `SUCCEEDED` and `WARNING` only. Explicitly set `statuses: [SUCCEEDED]` if you don't want WARNING runs to trigger downstream.
-- **Circular dependencies** — Orchestra validates that pipelines don't form circular trigger chains. Plan your pipeline graph before converting.
+- **`statuses` default** — if omitted, `trigger_events` fires on `SUCCEEDED` and `WARNING` only, for both entry types. Explicitly set `statuses: [SUCCEEDED]` if you don't want WARNING runs to trigger downstream.
+- **`type: task` takes a UUID only** — unlike `type: pipeline`, it accepts no alias and no `*`, and the UUID has to be a pipeline in the same Orchestra account, so the upstream pipeline has to exist before the trigger can be written.
+- **`task_id` is matched exactly and never validated** — Orchestra doesn't check at save time that the task exists, so a trigger pointing at a task ID that doesn't saves cleanly and silently never fires. This bites hardest in a migration, where `external_task_id` values are being renamed into Orchestra task IDs: verify each `task_id` against the converted upstream pipeline's YAML, and after a run of the upstream pipeline confirm the downstream one actually started rather than assuming the trigger is wired.
+- **Circular dependencies** — Orchestra validates that pipelines don't form circular trigger chains, and counts a `type: task` entry as a trigger from the task's own pipeline. Plan your pipeline graph before converting.
 
 ## Adding Alerts
 
@@ -300,4 +299,5 @@ alerts:
 ## References
 
 - Orchestra TRIGGER_PIPELINE: https://docs.getorchestra.io/docs/integrations/orchestra
-- Orchestra trigger_events: https://docs.getorchestra.io/docs/core-concepts/pipelines/schema
+- Orchestra pipeline triggers: https://docs.getorchestra.io/docs/core-concepts/triggers/pipeline
+- Orchestra task triggers: https://docs.getorchestra.io/docs/core-concepts/triggers/task
