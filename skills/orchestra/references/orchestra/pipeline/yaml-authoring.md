@@ -106,7 +106,7 @@ pipeline:
 | GCP_CLOUD_STORAGE | GCP_CLOUD_STORAGE_GET_FILE / GCP_CLOUD_STORAGE_PUT_FILE | `bucket`, file paths |
 | ORCHESTRA | APPROVAL | `message_integration`, `message_connection_id`, `message_destination` |
 | ORCHESTRA | RUN_AGENT | `agent_id`, `prompt`, `set_outputs`, `model_id`, `effort`, `llm_integration`, `llm_connection_id` |
-| ORCHESTRA | TRIGGER_PIPELINE | `pipeline_id` (uuid of a **published** pipeline); optional `run_inputs`, `input_set`, `branch` |
+| ORCHESTRA | TRIGGER_PIPELINE | `pipeline_id` (uuid **or alias** of a **published** pipeline); optional `run_inputs`, `input_set`, `branch` |
 | OPEN_AI | OPEN_AI_CHAT | `prompt`, `model`, `context`, `instructions`, `set_outputs` |
 | AWS_LAMBDA | AWS_LAMBDA_EXECUTE_ASYNC_FUNCTION | `function_name` |
 | AWS_BATCH | AWS_BATCH_SUBMIT_JOB | `job_queue`, `job_definition`, `job_name`, `parameters`, `container_overrides`, `timeout_seconds`, `tags` |
@@ -121,6 +121,12 @@ pipeline:
 
 `TRIGGER_PIPELINE` starts another pipeline in the same account, and that pipeline has to be
 published -- pointing it at a draft fails the task immediately rather than queueing anything.
+
+`pipeline_id` names the child by **UUID or alias**. Prefer the alias when the same pipeline file
+is deployed to more than one Workspace: an alias is the same in every Workspace where a UUID is
+not, so the task reaches the right child in development and in production without the file being
+edited per Workspace
+([pipeline aliases](https://docs.getorchestra.io/docs/core-concepts/pipelines#what-is-a-pipeline-alias)).
 
 Give the child run its inputs with `run_inputs`, or name one of the child pipeline's input sets
 with `input_set` to fill everything `run_inputs` leaves out. The two combine, with `run_inputs`
@@ -592,6 +598,34 @@ afterwards — a trigger that produces no runs is the only symptom. Check the `t
 upstream pipeline's YAML when you write it, and check it again whenever that pipeline's tasks are
 renamed.
 
+A `type: pipeline` entry's `pipeline_id` takes three forms -- a UUID, `*` for any pipeline, or the
+upstream pipeline's **alias**:
+
+```yaml
+trigger_events:
+- type: pipeline
+  pipeline_id: daily_ingest         # UUID, '*', or an alias
+  statuses: [SUCCEEDED]             # default SUCCEEDED+WARNING
+```
+
+**Reach for the alias when the same pipeline file is deployed to more than one Workspace.** An
+alias is unique within a Workspace and the same across Workspaces, where a UUID is not, so one
+file triggers off the right upstream pipeline in development and in production without being
+edited per Workspace -- the reason to prefer it over hard-coding a UUID. Aliases are letters,
+digits and underscores only (up to 255 characters); no hyphens, unlike `input_sets` names.
+
+An alias is resolved when the upstream run **finishes**, not when the trigger is saved, so an
+entry may name a pipeline that doesn't exist yet -- useful when a Workspace is stood up in pieces,
+and the reason a misspelt alias is accepted at save time and then simply never fires, the same
+failure mode as a typo'd `task_id` above. A UUID has to exist already.
+
+An alias is set once and can't be changed afterwards. A pipeline created without one can be given
+one with `PUT /pipelines/{pipeline_id_or_alias}/alias`: `409` if that pipeline already has a
+different alias, `400` if another pipeline in the Workspace holds that alias or if setting it
+would close a trigger loop
+([pipeline aliases](https://docs.getorchestra.io/docs/core-concepts/pipelines#what-is-a-pipeline-alias),
+[triggering on a pipeline alias](https://docs.getorchestra.io/docs/core-concepts/triggers/pipeline#triggering-on-a-pipeline-alias)).
+
 Five behaviours decide whether an entry fires when an author expects it to:
 
 - **Only the final attempt counts.** A failure a later retry recovers from never fires a trigger
@@ -610,7 +644,9 @@ Five behaviours decide whether an entry fires when an author expects it to:
   skipped before it starts, such as at a concurrency limit.
 
 Saving is rejected if the trigger would let a pipeline trigger itself, directly or round a longer
-cycle through other pipelines -- a task trigger counts as a trigger from the task's pipeline.
+cycle through other pipelines -- a task trigger counts as a trigger from the task's pipeline. The
+check doesn't care how the pipelines are named: a loop closed by alias is rejected exactly as one
+closed by UUID, and so is attaching an alias that would close one.
 
 `run_inputs` on a task trigger can read two objects: `${{ outputs.task_run }}`, the task run that
 fired it (same fields as the `ORCHESTRA_TASK_STATUS` sensor's output -- `task_run_id`, `task_id`,
