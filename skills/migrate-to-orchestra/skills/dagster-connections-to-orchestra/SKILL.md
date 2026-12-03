@@ -129,6 +129,7 @@ Each linked connection's fields arrive as environment variables named `<INTEGRAT
 - dbt Core reads them in `profiles.yml`: `{{ env_var('SNOWFLAKE__PROD_12345__SNOWFLAKE_PASSWORD') }}`.
 - A linked connection that has been deleted, or whose credentials can't be decrypted, is **skipped silently** — its variables are simply absent. Check a variable exists rather than assuming it.
 - Linking is also what opens an approved private connection for a task on Orchestra-hosted compute (MariaDB today); private connections are not opened for connections that aren't linked.
+- An **Azure** connection is the exception to the field-ID rule above. On its federated-credential path it stores no secret, and a task linked to it is handed a generated token as `AZURE__<CONNECTION_ID>__FEDERATED_TOKEN`, plus `__CLIENT_ID` and `__TENANT_ID`; on its client-secret path it exports `AZURE__<CONNECTION_ID>__CLIENT_SECRET` and no token. Prefer the federated credential when re-keying a service principal — it is the one credential here with nothing to rotate. Details, including why `DefaultAzureCredential()` will not find the token, are in [yaml-authoring.md](../../../orchestra/references/orchestra/pipeline/yaml-authoring.md) and on [Azure](https://docs.getorchestra.io/docs/integrations/azure). The integration is in beta.
 
 Full reference: [Linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections) (same section on [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections)).
 

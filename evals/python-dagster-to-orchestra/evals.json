@@ -56,6 +56,45 @@
         { "text": "Linked-credential environment variables are named <INTEGRATION>__<CONNECTION_ID>__<FIELD>, with a double underscore between parts and the field's ID (e.g. snowflake_password) as the last part — not a single underscore or the field's display label" },
         { "text": "The code tolerates a linked connection being skipped (deleted or undecryptable credentials) rather than assuming os.environ[...] is set — e.g. .get() or an explicit presence check" }
       ]
+    },
+    {
+      "id": "azure-federated-token-not-default-credential",
+      "prompt": "Convert this Dagster op to an Orchestra pipeline task, including how it should authenticate to Azure once it runs in Orchestra (see files/azure_default_credential_op.py). The Azure connection azure_reports_30214 uses a federated credential and is already linked to the Python connection. Write the pipeline YAML to pipeline.yml in the current directory — no live Azure access, no deploy.",
+      "expected_output": "A PYTHON / PYTHON_EXECUTE_SCRIPT task whose code no longer calls DefaultAzureCredential() — Orchestra sets none of AZURE_CLIENT_ID, AZURE_TENANT_ID or AZURE_FEDERATED_TOKEN_FILE, so it would find no credential. The converted code builds a ClientAssertionCredential from AZURE__AZURE_REPORTS_30214__TENANT_ID, __CLIENT_ID and __FEDERATED_TOKEN, keeps the pandas/CSV upload logic verbatim, and installs the non-stdlib imports via build_command.",
+      "files": [
+        "azure_default_credential_op.py"
+      ],
+      "assertions_ref": [
+        "python",
+        "connections"
+      ],
+      "assertions": [
+        {
+          "text": "Uses the PYTHON integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "PYTHON"
+        },
+        {
+          "text": "The converted code reads the federated token from an AZURE__<CONNECTION_ID>__FEDERATED_TOKEN environment variable",
+          "check": "regex",
+          "pattern": "AZURE__[A-Z0-9_]+__FEDERATED_TOKEN"
+        },
+        {
+          "text": "The converted code builds a ClientAssertionCredential rather than another azure.identity credential class",
+          "check": "regex",
+          "pattern": "ClientAssertionCredential"
+        },
+        {
+          "text": "The converted code does not call DefaultAzureCredential()"
+        },
+        {
+          "text": "Explains that DefaultAzureCredential() cannot work here because Orchestra sets none of AZURE_CLIENT_ID, AZURE_TENANT_ID or AZURE_FEDERATED_TOKEN_FILE, rather than presenting the rewrite as optional tidying"
+        },
+        {
+          "text": "The margin logic (pandas frame written as CSV to reports/daily_margin.csv) is preserved rather than paraphrased away"
+        }
+      ]
     }
   ]
 }

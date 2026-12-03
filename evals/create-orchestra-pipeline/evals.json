@@ -1194,6 +1194,79 @@
           "text": "Does not claim the alias would also work in a type: task trigger's pipeline_id, which takes a UUID only"
         }
       ]
+    },
+    {
+      "id": "attio-upsert-one-record-per-task",
+      "prompt": "After our dbt build finishes we want each company in the analytics.dim_company model pushed into Attio, matched on its domain so a re-run doesn't create duplicates. Add the Attio task to pipeline.yml. Our Attio connection is attio_crm_41288.",
+      "expected_output": "An ATTIO / ATTIO_UPSERT_RECORD task with object_slug: companies and matching_attribute: domains, values written as a quoted JSON string rather than a nested YAML mapping (and including the domains value Attio matches on), plus the point that one task writes one record — a model's worth of rows means one task per record via the MetaEngine, not a list in values.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the ATTIO integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "ATTIO"
+        },
+        {
+          "text": "Uses the ATTIO_UPSERT_RECORD job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "ATTIO_UPSERT_RECORD"
+        },
+        {
+          "text": "object_slug is the companies object slug",
+          "check": "some_task",
+          "field": "parameters.object_slug",
+          "equals": "companies"
+        },
+        {
+          "text": "matching_attribute is domains, so an existing company is updated rather than duplicated",
+          "check": "some_task",
+          "field": "parameters.matching_attribute",
+          "equals": "domains"
+        },
+        {
+          "text": "values is a quoted JSON string, not a nested YAML mapping",
+          "check": "regex",
+          "pattern": "values:\\s*['\\\"]\\s*\\{"
+        },
+        {
+          "text": "The matching attribute (domains) is itself present in the values JSON, since Attio needs it to match on"
+        },
+        {
+          "text": "Says an Upsert Record task writes a single record, so a model's worth of rows needs one task per record via the MetaEngine rather than a list of records in values"
+        }
+      ]
+    },
+    {
+      "id": "dbt-core-pip-package-manager-installs-with-uv",
+      "prompt": "Our dbt Core task has package_manager PIP and a requirements.txt, and the build step just started failing with a resolver error worded in a way we've never seen pip word it. Nothing in the pipeline YAML changed. What is going on, and does the PIP_CONSTRAINT file we set on the connection still apply? Answer in your reply; no YAML needed.",
+      "expected_output": "Explains that PIP on a dbt Core task installs with `uv pip install -r requirements.txt`, so the unfamiliar resolver error is uv's, and that Orchestra falls back to `pip install -r requirements.txt` when that fails or when a pip-only variable such as PIP_CONSTRAINT is set — so the constraint file is still applied, on the fallback path. Does not propose switching package_manager to make a constraint work that already works.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Identifies that package_manager PIP on a dbt Core task installs with `uv pip install -r requirements.txt` rather than with pip"
+        },
+        {
+          "text": "Names PIP_CONSTRAINT as a pip variable uv does not read, which is why the build falls back to pip — so the constraint file is still honoured rather than silently ignored"
+        },
+        {
+          "text": "Attributes the unfamiliar resolver error to uv rather than to a change in the dbt command or the pipeline YAML"
+        },
+        {
+          "text": "Does not tell the user to change package_manager to POETRY or UV to get the constraint applied"
+        }
+      ]
     }
   ]
 }

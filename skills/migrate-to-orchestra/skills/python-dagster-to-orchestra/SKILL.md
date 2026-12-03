@@ -82,6 +82,8 @@ conn = snowflake.connector.connect(
 
 Drop `connection_id=` only when a single connection of that integration is linked. A linked connection that has been deleted, or whose credentials can't be decrypted, is **skipped silently** — its variables are simply absent, so don't write code that assumes `os.environ["..."]` is set. Full reference: [Linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections).
 
+**Azure is the exception to the field-ID rule.** A linked Azure connection on the federated-credential path exports a generated `AZURE__<CONNECTION_ID>__FEDERATED_TOKEN` (with `__CLIENT_ID` and `__TENANT_ID`) rather than a field from the connection form, and Orchestra sets none of `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` or `AZURE_FEDERATED_TOKEN_FILE` — so converted code calling `DefaultAzureCredential()` does not find it and fails to authenticate. Rewrite that call as `ClientAssertionCredential(tenant_id=..., client_id=..., func=lambda: os.environ["AZURE__<CONNECTION_ID>__FEDERATED_TOKEN"])`, one credential per linked connection, and pass it to the Azure SDK client. A client-secret Azure connection gets `AZURE__<CONNECTION_ID>__CLIENT_SECRET` and no token. The token expires at the task's timeout plus 15 minutes, capped at 24 hours. See [Azure](https://docs.getorchestra.io/docs/integrations/azure).
+
 ## Before / After Example
 
 ### Dagster (before)

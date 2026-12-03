@@ -67,6 +67,34 @@
         { "text": "Makes no live Orchestra MCP tool calls and creates or modifies nothing in the workspace" },
         { "text": "Handles the Prefect comparison honestly: loading a block by name per deployment and swapping a connection per environment are both conventions, and the environment restriction is the part Orchestra actually enforces" }
       ]
+    },
+    {
+      "id": "azure-federated-credential-over-client-secret",
+      "prompt": "Convert this Prefect flow to an Orchestra pipeline task, focusing on how the Entra app credentials behind the Secret blocks should be represented (see files/azure_blob_block.py). Write the pipeline YAML to pipeline.yml in the current directory \u2014 no live Azure access, no deploy.",
+      "expected_output": "The tenant id, client id and client secret held in the Secret blocks map to one Orchestra Azure connection, linked to the Python connection that runs the task and authenticating with a federated credential so there is no secret to store \u2014 not a client secret copied into the Python connection's Secrets, and never a literal secret in the YAML. The task reads AZURE__<CONNECTION_ID>__FEDERATED_TOKEN, __CLIENT_ID and __TENANT_ID at run time, and the answer notes the Azure integration is in beta.",
+      "files": [
+        "azure_blob_block.py"
+      ],
+      "assertions_ref": [
+        "connections"
+      ],
+      "assertions": [
+        {
+          "text": "The client secret is not written as a literal value anywhere in the YAML, and the tenant id and client id are not inlined as task parameters"
+        },
+        {
+          "text": "Proposes a single Orchestra Azure connection linked to the Python connection, rather than copying the credential into that connection's Secrets or into a task parameter"
+        },
+        {
+          "text": "Recommends the federated-credential authentication type over the client-secret one, because it stores no secret and leaves nothing to rotate"
+        },
+        {
+          "text": "Names the injected variables as AZURE__<CONNECTION_ID>__FEDERATED_TOKEN with __CLIENT_ID and __TENANT_ID, rather than deriving a field name from the connection form's parameters"
+        },
+        {
+          "text": "Flags that the Azure integration is in beta and may not be enabled on the account"
+        }
+      ]
     }
   ]
 }
