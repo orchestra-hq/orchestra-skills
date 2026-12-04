@@ -1318,6 +1318,32 @@
           "text": "Does not suggest a longer configuration.timeout or retries as a way to make the task wait for the job"
         }
       ]
+    },
+    {
+      "id": "git-backed-migration-protected-default-branch",
+      "prompt": "We have about 20 Orchestra-backed pipelines we want to move over to Git-backed storage in our pipelines repo. Our main branch is protected -- PRs and a review are required, nobody pushes to it directly. I was going to go through each pipeline's settings in the Orchestra UI and switch the storage provider over one at a time this afternoon. Is that the right way to do it? These are all on schedules that our stakeholders watch. Answer in your reply; no YAML needed.",
+      "expected_output": "Advises against switching storage from the pipeline settings UI here: Orchestra pushes the YAML itself and branch protection blocks that, so the change goes out as a pull request and the pipeline sits in a draft state until it merges, while schedules run from the file on the default branch -- so scheduled runs can stop, across all 20 pipelines at once. Gives the CLI route instead: download the YAML for each pipeline, land them all on the default branch in one PR, pull the default branch locally, then run `orchestra pipeline migrate` per pipeline with --path and --alias (or --pipeline-id).",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Advises against switching the storage provider from the pipeline settings UI for these pipelines, given the protected default branch"
+        },
+        {
+          "text": "Explains that Orchestra cannot push to a protected branch, so the change goes out as a pull request and the pipeline moves into a draft state until that PR is merged"
+        },
+        {
+          "text": "Warns that schedules run from the pipeline file on the default branch, so scheduled runs can stop while the migration PR is unmerged -- the risk the user's stakeholders would see"
+        },
+        {
+          "text": "Tells the user to get the pipeline YAML files onto the default branch first, in one pull request, and to pull the default branch locally before migrating"
+        },
+        {
+          "text": "Names `orchestra pipeline migrate` as the way to switch each pipeline over, with `--path` plus `--alias` or `--pipeline-id` to select the pipeline"
+        },
+        {
+          "text": "Does not suggest unprotecting, bypassing or force-pushing to the default branch as the way to make the UI route work"
+        }
+      ]
     }
   ]
 }

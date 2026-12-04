@@ -40,6 +40,19 @@ pipeline ([GitBridge sync](https://docs.getorchestra.io/docs/git-control-and-ci-
   Orchestra-backed pipeline to Git **clears** any folder someone set by hand, because the path
   decides it from then on
   ([Folders](https://docs.getorchestra.io/docs/core-concepts/pipelines/folders)).
+- **When the default branch is protected, get the files onto it before switching storage.**
+  Flipping an Orchestra-backed pipeline to Git from its settings in the UI makes Orchestra push
+  the YAML, and branch protection blocks that: the change goes out as a pull request and the
+  pipeline drops into a **draft** state meanwhile. Schedules run from the file on the default
+  branch, so scheduled runs can stop until that PR merges — across a bulk migration that is every
+  pipeline at once, which is why this is worth asking about before recommending the UI route.
+  Instead land the downloaded YAML files on the default branch in one PR, pull it locally, then
+  switch each pipeline over with
+  [`orchestra pipeline migrate`](https://docs.getorchestra.io/docs/git-control-and-ci-cd/orchestra-cli#pipeline-migrate)
+  (`--path`, plus `--alias` or `--pipeline-id` to pick the pipeline). That command commits and
+  pushes the path itself before it changes the storage setting, and offers a migration branch if
+  the push is blocked anyway
+  ([migrating with a protected default branch](https://docs.getorchestra.io/docs/git-control-and-ci-cd/git-control#migrating-existing-pipelines-to-git-when-your-default-branch-is-protected)).
 - **Deleting a Git-backed pipeline is two steps.** Deleting it in Orchestra leaves the
   definition file in the repository; removing the file through normal git-flow is a separate
   action ([Git control](https://docs.getorchestra.io/docs/git-control-and-ci-cd/git-control)).
