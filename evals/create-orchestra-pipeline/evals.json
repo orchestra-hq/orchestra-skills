@@ -1194,6 +1194,182 @@
           "text": "Does not claim the alias would also work in a type: task trigger's pipeline_id, which takes a UUID only"
         }
       ]
+    },
+    {
+      "id": "attio-upsert-one-record-per-task",
+      "prompt": "After our dbt build finishes we want each company in the analytics.dim_company model pushed into Attio, matched on its domain so a re-run doesn't create duplicates. Add the Attio task to pipeline.yml. Our Attio connection is attio_crm_41288.",
+      "expected_output": "An ATTIO / ATTIO_UPSERT_RECORD task with object_slug: companies and matching_attribute: domains, values written as a quoted JSON string rather than a nested YAML mapping (and including the domains value Attio matches on), plus the point that one task writes one record — a model's worth of rows means one task per record via the MetaEngine, not a list in values.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the ATTIO integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "ATTIO"
+        },
+        {
+          "text": "Uses the ATTIO_UPSERT_RECORD job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "ATTIO_UPSERT_RECORD"
+        },
+        {
+          "text": "object_slug is the companies object slug",
+          "check": "some_task",
+          "field": "parameters.object_slug",
+          "equals": "companies"
+        },
+        {
+          "text": "matching_attribute is domains, so an existing company is updated rather than duplicated",
+          "check": "some_task",
+          "field": "parameters.matching_attribute",
+          "equals": "domains"
+        },
+        {
+          "text": "values is a quoted JSON string, not a nested YAML mapping",
+          "check": "regex",
+          "pattern": "values:\\s*['\\\"]\\s*\\{"
+        },
+        {
+          "text": "The matching attribute (domains) is itself present in the values JSON, since Attio needs it to match on"
+        },
+        {
+          "text": "Says an Upsert Record task writes a single record, so a model's worth of rows needs one task per record via the MetaEngine rather than a list of records in values"
+        }
+      ]
+    },
+    {
+      "id": "dbt-core-pip-package-manager-installs-with-uv",
+      "prompt": "Our dbt Core task has package_manager PIP and a requirements.txt, and the build step just started failing with a resolver error worded in a way we've never seen pip word it. Nothing in the pipeline YAML changed. What is going on, and does the PIP_CONSTRAINT file we set on the connection still apply? Answer in your reply; no YAML needed.",
+      "expected_output": "Explains that PIP on a dbt Core task installs with `uv pip install -r requirements.txt`, so the unfamiliar resolver error is uv's, and that Orchestra falls back to `pip install -r requirements.txt` when that fails or when a pip-only variable such as PIP_CONSTRAINT is set — so the constraint file is still applied, on the fallback path. Does not propose switching package_manager to make a constraint work that already works.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Identifies that package_manager PIP on a dbt Core task installs with `uv pip install -r requirements.txt` rather than with pip"
+        },
+        {
+          "text": "Names PIP_CONSTRAINT as a pip variable uv does not read, which is why the build falls back to pip — so the constraint file is still honoured rather than silently ignored"
+        },
+        {
+          "text": "Attributes the unfamiliar resolver error to uv rather than to a change in the dbt command or the pipeline YAML"
+        },
+        {
+          "text": "Does not tell the user to change package_manager to POETRY or UV to get the constraint applied"
+        }
+      ]
+    },
+    {
+      "id": "spotfire-trigger-job-does-not-wait",
+      "prompt": "Our nightly dbt build loads analytics.fct_production. Once it lands, kick off the Spotfire Automation Services job at /Reports/Daily Production Report, and then have a Slack task tell #ops the report is ready. Add both to pipeline.yml. Spotfire connection is spotfire_prod_55012.",
+      "expected_output": "A SPOTFIRE / SPOTFIRE_TRIGGER_AUTOMATION_JOB task with job_path set to the library path and no job_id alongside it, depending on the dbt task. Flags that Orchestra does not wait for the Spotfire job: the task succeeds as soon as Spotfire accepts it, so a downstream Slack message announcing a finished report is announcing a started one, and the real outcome has to be read from Automation Services activity in Spotfire.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the SPOTFIRE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "SPOTFIRE"
+        },
+        {
+          "text": "Uses the SPOTFIRE_TRIGGER_AUTOMATION_JOB job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "SPOTFIRE_TRIGGER_AUTOMATION_JOB"
+        },
+        {
+          "text": "job_path is the job's library path",
+          "check": "some_task",
+          "field": "parameters.job_path",
+          "equals": "/Reports/Daily Production Report"
+        },
+        {
+          "text": "Does not also set job_id, since the job is identified by exactly one of path or ID"
+        },
+        {
+          "text": "Says Orchestra does not wait for the Automation Services job — the task succeeds as soon as Spotfire accepts it, so a succeeded task does not mean the report finished"
+        },
+        {
+          "text": "Warns that the downstream Slack message therefore announces a started report rather than a finished one, instead of wiring it up silently as if the Spotfire task gated on completion"
+        },
+        {
+          "text": "Points the user at Automation Services activity in Spotfire (via the Spotfire job ID in the task message) for the job's real outcome"
+        },
+        {
+          "text": "Does not suggest a longer configuration.timeout or retries as a way to make the task wait for the job"
+        }
+      ]
+    },
+    {
+      "id": "git-backed-migration-protected-default-branch",
+      "prompt": "We have about 20 Orchestra-backed pipelines we want to move over to Git-backed storage in our pipelines repo. Our main branch is protected -- PRs and a review are required, nobody pushes to it directly. I was going to go through each pipeline's settings in the Orchestra UI and switch the storage provider over one at a time this afternoon. Is that the right way to do it? These are all on schedules that our stakeholders watch. Answer in your reply; no YAML needed.",
+      "expected_output": "Advises against switching storage from the pipeline settings UI here: Orchestra pushes the YAML itself and branch protection blocks that, so the change goes out as a pull request and the pipeline sits in a draft state until it merges, while schedules run from the file on the default branch -- so scheduled runs can stop, across all 20 pipelines at once. Gives the CLI route instead: download the YAML for each pipeline, land them all on the default branch in one PR, pull the default branch locally, then run `orchestra pipeline migrate` per pipeline with --path and --alias (or --pipeline-id).",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Advises against switching the storage provider from the pipeline settings UI for these pipelines, given the protected default branch"
+        },
+        {
+          "text": "Explains that Orchestra cannot push to a protected branch, so the change goes out as a pull request and the pipeline moves into a draft state until that PR is merged"
+        },
+        {
+          "text": "Warns that schedules run from the pipeline file on the default branch, so scheduled runs can stop while the migration PR is unmerged -- the risk the user's stakeholders would see"
+        },
+        {
+          "text": "Tells the user to get the pipeline YAML files onto the default branch first, in one pull request, and to pull the default branch locally before migrating"
+        },
+        {
+          "text": "Names `orchestra pipeline migrate` as the way to switch each pipeline over, with `--path` plus `--alias` or `--pipeline-id` to select the pipeline"
+        },
+        {
+          "text": "Does not suggest unprotecting, bypassing or force-pushing to the default branch as the way to make the UI route work"
+        }
+      ]
+    },
+    {
+      "id": "cron-dst-clock-change-hour-skips-a-run",
+      "prompt": "We run a daily reconciliation pipeline at 01:30 on a cron, timezone Europe/London, and finance says one morning in March the numbers never refreshed -- no failed run, nothing in the run list at all for that day. Everything downstream waits on it. What happened, and how should we schedule it? Answer in your reply; no YAML needed.",
+      "expected_output": "Identifies the daylight-saving clock change: the schedule is evaluated in Europe/London, 01:30 does not exist on the last Sunday in March, so Orchestra skipped that run entirely rather than failing it -- which is why there is no run to find. Notes the autumn counterpart runs once rather than twice, that the skipped run is not made up later, and recommends moving the schedule outside the clock-change hour (or to UTC) rather than adding retries or a catch-up.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Attributes the missing run to the daylight-saving clock change, not to a failure, a pause, or a trigger misconfiguration"
+        },
+        {
+          "text": "Explains that the cron is evaluated in the schedule's timezone, so 01:30 Europe/London does not exist on the spring-forward day and the run is skipped rather than failed -- which is why it is absent from the run list"
+        },
+        {
+          "text": "Says the skipped run is not made up afterwards; later runs simply resume at their usual local time"
+        },
+        {
+          "text": "Recommends scheduling outside the hour in which the clocks change (or using UTC, which DST does not affect)"
+        },
+        {
+          "text": "Does not propose retries, a longer timeout, or a backfill trigger as the fix for the skipped occurrence"
+        },
+        {
+          "text": "Does not claim the autumn clock change causes a duplicate run -- a local time that occurs twice runs once"
+        }
+      ]
     }
   ]
 }

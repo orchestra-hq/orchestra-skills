@@ -192,6 +192,34 @@
           "text": "Handles the Airflow comparison honestly: separate Airflow instances per environment isolated connections by deployment, whereas one Orchestra workspace shares connections across environments unless a connection is restricted"
         }
       ]
+    },
+    {
+      "id": "azure-federated-credential-over-client-secret",
+      "prompt": "Convert this Airflow DAG to an Orchestra pipeline task, focusing on where the azure_blob_prod wasb connection's credentials should live in Orchestra (see files/azure_wasb_dag.py). Write the pipeline YAML to pipeline.yml in the current directory \u2014 no live Azure access, no deploy.",
+      "expected_output": "The wasb connection's login, password and tenant id from extra map to one Orchestra Azure connection, linked to the Python connection that runs the task and authenticating with a federated credential so there is no secret to store \u2014 not a client secret copied into the Python connection's Secrets, and never a literal secret in the YAML. The task reads AZURE__<CONNECTION_ID>__FEDERATED_TOKEN, __CLIENT_ID and __TENANT_ID at run time, and the answer notes the Azure integration is in beta.",
+      "files": [
+        "azure_wasb_dag.py"
+      ],
+      "assertions_ref": [
+        "connections"
+      ],
+      "assertions": [
+        {
+          "text": "The client secret is not written as a literal value anywhere in the YAML, and the tenant id and client id are not inlined as task parameters"
+        },
+        {
+          "text": "Proposes a single Orchestra Azure connection linked to the Python connection, rather than copying the credential into that connection's Secrets or into a task parameter"
+        },
+        {
+          "text": "Recommends the federated-credential authentication type over the client-secret one, because it stores no secret and leaves nothing to rotate"
+        },
+        {
+          "text": "Names the injected variables as AZURE__<CONNECTION_ID>__FEDERATED_TOKEN with __CLIENT_ID and __TENANT_ID, rather than deriving a field name from the connection form's parameters"
+        },
+        {
+          "text": "Flags that the Azure integration is in beta and may not be enabled on the account"
+        }
+      ]
     }
   ]
 }

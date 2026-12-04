@@ -40,6 +40,19 @@ pipeline ([GitBridge sync](https://docs.getorchestra.io/docs/git-control-and-ci-
   Orchestra-backed pipeline to Git **clears** any folder someone set by hand, because the path
   decides it from then on
   ([Folders](https://docs.getorchestra.io/docs/core-concepts/pipelines/folders)).
+- **When the default branch is protected, get the files onto it before switching storage.**
+  Flipping an Orchestra-backed pipeline to Git from its settings in the UI makes Orchestra push
+  the YAML, and branch protection blocks that: the change goes out as a pull request and the
+  pipeline drops into a **draft** state meanwhile. Schedules run from the file on the default
+  branch, so scheduled runs can stop until that PR merges — across a bulk migration that is every
+  pipeline at once, which is why this is worth asking about before recommending the UI route.
+  Instead land the downloaded YAML files on the default branch in one PR, pull it locally, then
+  switch each pipeline over with
+  [`orchestra pipeline migrate`](https://docs.getorchestra.io/docs/git-control-and-ci-cd/orchestra-cli#pipeline-migrate)
+  (`--path`, plus `--alias` or `--pipeline-id` to pick the pipeline). That command commits and
+  pushes the path itself before it changes the storage setting, and offers a migration branch if
+  the push is blocked anyway
+  ([migrating with a protected default branch](https://docs.getorchestra.io/docs/git-control-and-ci-cd/git-control#migrating-existing-pipelines-to-git-when-your-default-branch-is-protected)).
 - **Deleting a Git-backed pipeline is two steps.** Deleting it in Orchestra leaves the
   definition file in the repository; removing the file through normal git-flow is a separate
   action ([Git control](https://docs.getorchestra.io/docs/git-control-and-ci-cd/git-control)).
@@ -116,6 +129,9 @@ pipeline:
 | LIGHTDASH | LIGHTDASH_CLEAR_RESULTS_CACHE | `scope` (PROJECT\|DASHBOARD\|CHART), `content_uuid` (required when `scope` is DASHBOARD or CHART) |
 | GITLAB | GITLAB_RUN_PIPELINE | `project`, `ref`, `variables`, `inputs` |
 | AZURE_FUNCTIONS | AZURE_FUNCTIONS_RUN_FUNCTION | `resource_group`, `function_app_name`, `function_name`; optional `payload`, `subscription_id`, `enable_polling` |
+| ATTIO | ATTIO_QUERY_RECORDS | `object_slug`; optional `record_id`, `filter`, `sorts` (JSON strings), `max_records` (1-1000, default 500), `set_outputs` (default true) |
+| ATTIO | ATTIO_UPSERT_RECORD | `object_slug`, `values` (JSON string); `matching_attribute` **or** `record_id` |
+| SPOTFIRE | SPOTFIRE_TRIGGER_AUTOMATION_JOB | `job_path` (library path) **or** `job_id` (library GUID) — exactly one; both are optional in the schema |
 
 ### TRIGGER_PIPELINE needs a published target
 
@@ -153,9 +169,20 @@ What that changes in `commands` when the project is on v2:
 Slim CI keeps working while production and CI sit on different majors
 ([Running dbt v2 in Orchestra](https://docs.getorchestra.io/docs/guides/dbt-core/orchestra-setup#running-dbt-v2-in-orchestra)).
 
+`package_manager: PIP` on a dbt Core task no longer means pip does the install. Orchestra builds
+the environment with `uv pip install -r requirements.txt` and falls back to
+`pip install -r requirements.txt` if that fails, or if a pip environment variable uv does not read
+is set — `PIP_CONSTRAINT` is the one the docs name. `PIP_INDEX_URL` and `PIP_EXTRA_INDEX_URL` are
+passed through to uv, so a private index keeps working. Two things follow for authoring and for
+diagnosis: a build log under `PIP` may carry uv's resolver errors rather than pip's, and a project
+that pins through `PIP_CONSTRAINT` is quietly on the pip fallback rather than uv, so a requirements
+file that resolves differently under the two is worth ruling out before blaming the dbt command. `POETRY` (`poetry install`) and `UV` (`uv sync`) are unchanged
+([Execute dbt Core Command](https://docs.getorchestra.io/docs/integrations/dbt_core/dbt_core_execute)).
+
 Parameters that hold a JSON object — `body` and `custom_headers` on HTTP, `arguments` on AWS
 Glue, `environment_variables` on Python and dbt Core, `variables` and `inputs` on GitLab,
-`payload` on Azure Functions — are **strings**, not YAML mappings.
+`payload` on Azure Functions, `filter` and `sorts` on Attio Query Records and `values` on
+Attio Upsert Record — are **strings**, not YAML mappings.
 Write them quoted (`environment_variables: '{}'`, `body: '{"id": 1}'`). A bare `{}` or a nested
 YAML block is the wrong type and the schema rejects it; this is an easy one to get wrong when
 porting a dict straight out of Airflow or Dagster, where it really is a mapping.
@@ -214,6 +241,43 @@ slug is rejected. Reach for it after the models behind a chart have loaded. It i
 as `invalidate_cache` on `LIGHTDASH_REFRESH_DASHBOARD`, which only bypasses the cache for the
 queries that one task runs. The job is in beta and may not be enabled on an account. See
 [Clear Results Cache](https://docs.getorchestra.io/docs/integrations/lightdash/lightdash_clear_results_cache).
+
+`ATTIO_UPSERT_RECORD` writes **one** record per task run, so a model's worth of rows means one task
+per record via the [MetaEngine](https://docs.getorchestra.io/docs/core-concepts/tasks/metaengine#metaengine-tasks),
+not a list in `values`. It needs `matching_attribute` (the attribute slug Attio matches an existing
+record on, e.g. `domains` for companies) unless `record_id` names the record outright, and the
+matching attribute's own value has to be present in `values`. Re-running with the same data updates
+the record rather than creating a duplicate — except that a multiselect attribute is **replaced** by
+the list supplied, apart from the matching attribute itself, where new values are added to the
+existing ones.
+
+`ATTIO_QUERY_RECORDS` pages through an object and stores the records as the task's `results` output
+when `set_outputs` is true (the default). `max_records` caps that at 1000 and defaults to 500
+because the output has a size limit; hitting the cap **succeeds** with a message saying it stopped
+there, and records too large to store end the task in a **warning**, so neither shows up as a
+failure. Paging is offset-based, so set `sorts` whenever a query can span pages and writes to the
+object are possible, or keep `max_records` under 500 to stay in one page. `record_id` fetches a
+single record and ignores `filter`, `sorts` and `max_records`. The API key's scopes are per job —
+`record_permission:read-write` and `object_configuration:read` for the upsert, read-only for the
+query — and a connection test passes without them, so a scope gap surfaces as a forbidden error at
+run time. See [Attio](https://docs.getorchestra.io/docs/integrations/attio),
+[Query Records](https://docs.getorchestra.io/docs/integrations/attio/attio_query_records) and
+[Upsert Record](https://docs.getorchestra.io/docs/integrations/attio/attio_upsert_record).
+
+`SPOTFIRE_TRIGGER_AUTOMATION_JOB` hands the job to Spotfire Server and stops there: the task
+succeeds as soon as Spotfire **accepts** it, not when the job finishes, so a green task says the
+report refresh started and nothing about whether it worked. Only an outright rejection — a path
+that doesn't resolve, a permission the API client lacks — fails the task. Treat it as the last
+task in a chain rather than something downstream work depends on, and point the user at
+**Automation Services** activity in Spotfire (the task message carries the Spotfire job ID) for
+the real outcome; `configuration.timeout` and retries do nothing useful here because there is no
+polling to time out. Identify the job with exactly one of `job_path` or `job_id` — the schema
+makes both optional, so supplying neither is a run-time failure rather than a validation error.
+Permissions are the other run-time surprise: saving the connection only makes a read-only
+Automation Services call, so it passes while the client still lacks **Read** and **Execute** on
+the library folder holding the job (and **Write** on any folder the job saves back to). See
+[Spotfire](https://docs.getorchestra.io/docs/integrations/spotfire) and
+[Trigger Automation Services Job](https://docs.getorchestra.io/docs/integrations/spotfire/spotfire_trigger_automation_job).
 
 `GITLAB_RUN_PIPELINE` starts a **new** GitLab CI/CD pipeline on `ref` each time the task runs and
 polls it to completion, so it is a trigger, not a "make sure this pipeline has run" check. Its two
@@ -369,6 +433,26 @@ workspace Git connection.
   runs fail with 403
   ([GitHub Actions](https://docs.getorchestra.io/docs/integrations/github_actions)).
 
+### Linked Azure connections hand the task a token, not a secret
+
+An **Azure** connection names a Microsoft Entra app and is meant to be linked to a Python or dbt
+Core connection, so the task runs as that app. On the **federated credential** path there is no
+stored secret at all: each task run is handed a short-lived token as
+`AZURE__<CONNECTION_ID>__FEDERATED_TOKEN`, alongside `AZURE__<CONNECTION_ID>__CLIENT_ID` and
+`AZURE__<CONNECTION_ID>__TENANT_ID`. That token is generated, not a field on the connection form,
+so it is the one exception to reading linked-connection variable names off an integration's
+**Authentication parameters** table. A connection on the **client secret** path gets no token and
+exports `AZURE__<CONNECTION_ID>__CLIENT_SECRET` instead.
+
+Orchestra deliberately does not set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` or
+`AZURE_FEDERATED_TOKEN_FILE`, so `DefaultAzureCredential()` does not find the token and code that
+relies on it fails to authenticate. Pass the three variables to `ClientAssertionCredential`
+instead, one credential per linked connection. The token lasts the task's timeout plus 15 minutes
+and is capped at 24 hours, so a task configured to run longer than a day loses its Azure access
+part-way through. The integration is in beta and may not be enabled on an account. See
+[Azure](https://docs.getorchestra.io/docs/integrations/azure) and
+[linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections).
+
 ## Optional `configuration:` block (retries/timeout/concurrency)
 
 ```yaml
@@ -457,6 +541,22 @@ schedule:
   environment: null
   branch: null
 ```
+
+A non-UTC `timezone` is evaluated in that zone, so the schedule holds its **local** time across a
+daylight-saving change — `0 8 ? * * *` in `Europe/London` runs at 08:00 in both GMT and BST, and
+UTC (the default) is unaffected. The two clock-change days are where that bites, and neither shows
+up as a failure:
+
+- **Clocks forward:** a local time that doesn't exist that day is **skipped** — an 01:30
+  `Europe/London` schedule has no run on the last Sunday in March.
+- **Clocks back:** a local time that happens twice runs **once**, not twice.
+
+Later runs just resume at the usual local time; the skipped one is not made up. So a daily job
+pinned inside the clock-change hour silently loses a day once a year — if the run matters (a
+reconciliation, a load something downstream waits on), schedule it outside that hour rather than
+relying on a retry to cover it. Worth checking first when a user reports "one run went missing"
+on a non-UTC schedule
+([cron schedules](https://docs.getorchestra.io/docs/core-concepts/triggers/cron#daylight-saving-time)).
 
 **Inputs:**
 
