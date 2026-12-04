@@ -542,6 +542,22 @@ schedule:
   branch: null
 ```
 
+A non-UTC `timezone` is evaluated in that zone, so the schedule holds its **local** time across a
+daylight-saving change — `0 8 ? * * *` in `Europe/London` runs at 08:00 in both GMT and BST, and
+UTC (the default) is unaffected. The two clock-change days are where that bites, and neither shows
+up as a failure:
+
+- **Clocks forward:** a local time that doesn't exist that day is **skipped** — an 01:30
+  `Europe/London` schedule has no run on the last Sunday in March.
+- **Clocks back:** a local time that happens twice runs **once**, not twice.
+
+Later runs just resume at the usual local time; the skipped one is not made up. So a daily job
+pinned inside the clock-change hour silently loses a day once a year — if the run matters (a
+reconciliation, a load something downstream waits on), schedule it outside that hour rather than
+relying on a retry to cover it. Worth checking first when a user reports "one run went missing"
+on a non-UTC schedule
+([cron schedules](https://docs.getorchestra.io/docs/core-concepts/triggers/cron#daylight-saving-time)).
+
 **Inputs:**
 
 ```yaml

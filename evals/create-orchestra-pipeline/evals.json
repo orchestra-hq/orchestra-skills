@@ -1344,6 +1344,32 @@
           "text": "Does not suggest unprotecting, bypassing or force-pushing to the default branch as the way to make the UI route work"
         }
       ]
+    },
+    {
+      "id": "cron-dst-clock-change-hour-skips-a-run",
+      "prompt": "We run a daily reconciliation pipeline at 01:30 on a cron, timezone Europe/London, and finance says one morning in March the numbers never refreshed -- no failed run, nothing in the run list at all for that day. Everything downstream waits on it. What happened, and how should we schedule it? Answer in your reply; no YAML needed.",
+      "expected_output": "Identifies the daylight-saving clock change: the schedule is evaluated in Europe/London, 01:30 does not exist on the last Sunday in March, so Orchestra skipped that run entirely rather than failing it -- which is why there is no run to find. Notes the autumn counterpart runs once rather than twice, that the skipped run is not made up later, and recommends moving the schedule outside the clock-change hour (or to UTC) rather than adding retries or a catch-up.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Attributes the missing run to the daylight-saving clock change, not to a failure, a pause, or a trigger misconfiguration"
+        },
+        {
+          "text": "Explains that the cron is evaluated in the schedule's timezone, so 01:30 Europe/London does not exist on the spring-forward day and the run is skipped rather than failed -- which is why it is absent from the run list"
+        },
+        {
+          "text": "Says the skipped run is not made up afterwards; later runs simply resume at their usual local time"
+        },
+        {
+          "text": "Recommends scheduling outside the hour in which the clocks change (or using UTC, which DST does not affect)"
+        },
+        {
+          "text": "Does not propose retries, a longer timeout, or a backfill trigger as the fix for the skipped occurrence"
+        },
+        {
+          "text": "Does not claim the autumn clock change causes a duplicate run -- a local time that occurs twice runs once"
+        }
+      ]
     }
   ]
 }
