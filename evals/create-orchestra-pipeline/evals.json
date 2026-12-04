@@ -1267,6 +1267,57 @@
           "text": "Does not tell the user to change package_manager to POETRY or UV to get the constraint applied"
         }
       ]
+    },
+    {
+      "id": "spotfire-trigger-job-does-not-wait",
+      "prompt": "Our nightly dbt build loads analytics.fct_production. Once it lands, kick off the Spotfire Automation Services job at /Reports/Daily Production Report, and then have a Slack task tell #ops the report is ready. Add both to pipeline.yml. Spotfire connection is spotfire_prod_55012.",
+      "expected_output": "A SPOTFIRE / SPOTFIRE_TRIGGER_AUTOMATION_JOB task with job_path set to the library path and no job_id alongside it, depending on the dbt task. Flags that Orchestra does not wait for the Spotfire job: the task succeeds as soon as Spotfire accepts it, so a downstream Slack message announcing a finished report is announcing a started one, and the real outcome has to be read from Automation Services activity in Spotfire.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the SPOTFIRE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "SPOTFIRE"
+        },
+        {
+          "text": "Uses the SPOTFIRE_TRIGGER_AUTOMATION_JOB job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "SPOTFIRE_TRIGGER_AUTOMATION_JOB"
+        },
+        {
+          "text": "job_path is the job's library path",
+          "check": "some_task",
+          "field": "parameters.job_path",
+          "equals": "/Reports/Daily Production Report"
+        },
+        {
+          "text": "Does not also set job_id, since the job is identified by exactly one of path or ID"
+        },
+        {
+          "text": "Says Orchestra does not wait for the Automation Services job — the task succeeds as soon as Spotfire accepts it, so a succeeded task does not mean the report finished"
+        },
+        {
+          "text": "Warns that the downstream Slack message therefore announces a started report rather than a finished one, instead of wiring it up silently as if the Spotfire task gated on completion"
+        },
+        {
+          "text": "Points the user at Automation Services activity in Spotfire (via the Spotfire job ID in the task message) for the job's real outcome"
+        },
+        {
+          "text": "Does not suggest a longer configuration.timeout or retries as a way to make the task wait for the job"
+        }
+      ]
     }
   ]
 }

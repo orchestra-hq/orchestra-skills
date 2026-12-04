@@ -118,6 +118,7 @@ pipeline:
 | AZURE_FUNCTIONS | AZURE_FUNCTIONS_RUN_FUNCTION | `resource_group`, `function_app_name`, `function_name`; optional `payload`, `subscription_id`, `enable_polling` |
 | ATTIO | ATTIO_QUERY_RECORDS | `object_slug`; optional `record_id`, `filter`, `sorts` (JSON strings), `max_records` (1-1000, default 500), `set_outputs` (default true) |
 | ATTIO | ATTIO_UPSERT_RECORD | `object_slug`, `values` (JSON string); `matching_attribute` **or** `record_id` |
+| SPOTFIRE | SPOTFIRE_TRIGGER_AUTOMATION_JOB | `job_path` (library path) **or** `job_id` (library GUID) — exactly one; both are optional in the schema |
 
 ### TRIGGER_PIPELINE needs a published target
 
@@ -249,6 +250,21 @@ query — and a connection test passes without them, so a scope gap surfaces as 
 run time. See [Attio](https://docs.getorchestra.io/docs/integrations/attio),
 [Query Records](https://docs.getorchestra.io/docs/integrations/attio/attio_query_records) and
 [Upsert Record](https://docs.getorchestra.io/docs/integrations/attio/attio_upsert_record).
+
+`SPOTFIRE_TRIGGER_AUTOMATION_JOB` hands the job to Spotfire Server and stops there: the task
+succeeds as soon as Spotfire **accepts** it, not when the job finishes, so a green task says the
+report refresh started and nothing about whether it worked. Only an outright rejection — a path
+that doesn't resolve, a permission the API client lacks — fails the task. Treat it as the last
+task in a chain rather than something downstream work depends on, and point the user at
+**Automation Services** activity in Spotfire (the task message carries the Spotfire job ID) for
+the real outcome; `configuration.timeout` and retries do nothing useful here because there is no
+polling to time out. Identify the job with exactly one of `job_path` or `job_id` — the schema
+makes both optional, so supplying neither is a run-time failure rather than a validation error.
+Permissions are the other run-time surprise: saving the connection only makes a read-only
+Automation Services call, so it passes while the client still lacks **Read** and **Execute** on
+the library folder holding the job (and **Write** on any folder the job saves back to). See
+[Spotfire](https://docs.getorchestra.io/docs/integrations/spotfire) and
+[Trigger Automation Services Job](https://docs.getorchestra.io/docs/integrations/spotfire/spotfire_trigger_automation_job).
 
 `GITLAB_RUN_PIPELINE` starts a **new** GitLab CI/CD pipeline on `ref` each time the task runs and
 polls it to completion, so it is a trigger, not a "make sure this pipeline has run" check. Its two
