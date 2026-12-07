@@ -838,6 +838,14 @@ the space's webhook URL, which carries a token: treat it as a credential, and ex
 admin to have allowed incoming webhooks before the connection can be created at all. See
 [Google Chat](https://docs.getorchestra.io/docs/integrations/google_chat).
 
+Live dbt Core model alerts -- the ones sent while the task is still running -- need a Slack alert
+on the **dbt Core Task itself**. A pipeline-level alert doesn't send them: it covers the alert when
+the run finishes, which either scope can send. dbt `meta` (`channel`, `owner`, `team_owner`,
+`subscribers`) only redirects and tags an alert an `alerts` block already produces -- it never
+creates one -- so a project with `meta` configured and no task-level alert gets nothing in flight.
+Put the alert on the task when the user wants to hear about a model as it fails
+([live alerts during a dbt Core task run](https://docs.getorchestra.io/docs/guides/dbt-core/orchestra-setup#live-alerts-during-a-dbt-core-task-run)).
+
 `max_live_alerts` (integer 1–50, default 1) on an alert raises how many in-flight dbt Core
 model-failure alerts each Slack channel gets per task run. It doesn't cap alerts sent when a task or
 pipeline finishes ([alerting](https://docs.getorchestra.io/docs/core-concepts/alerting)).

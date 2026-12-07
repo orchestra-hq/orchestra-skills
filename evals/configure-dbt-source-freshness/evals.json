@@ -1,6 +1,6 @@
 {
   "skill_name": "configure-dbt-source-freshness",
-  "description": "Version-sensitivity of state-aware orchestration, and the cost of a warn-level freshness threshold. All three cases are free-text (no pipeline YAML is produced): dbt-2x-is-supported checks the skill no longer refuses a dbt 2.x project, asks only for dbt-oss>=2,<3 in the project's requirements, and does not tell the user to install dbt-orchestra themselves; dbt-2x-databricks-implicit-freshness checks the Databricks 'you may omit loaded_at_field' shortcut is not carried from dbt Core 1.x onto 2.x; warn-after-escalates-under-warn-error checks a tight warn_after is not offered as a non-breaking early signal on a project running dbt with warn-error, which escalates it to a task failure.",
+  "description": "Version-sensitivity of state-aware orchestration, and the cost of a warn-level freshness threshold. All four cases are free-text (no pipeline YAML is produced): dbt-2x-is-supported checks the skill no longer refuses a dbt 2.x project, asks only for dbt-oss>=2,<3 in the project's requirements, and does not tell the user to install dbt-orchestra themselves; dbt-2x-databricks-implicit-freshness checks the Databricks 'you may omit loaded_at_field' shortcut is not carried from dbt Core 1.x onto 2.x; warn-after-escalates-under-warn-error checks a tight warn_after is not offered as a non-breaking early signal on a project running dbt with warn-error, which escalates it to a task failure; live-freshness-alert-needs-a-task-level-alert checks a freshness threshold meant as an in-flight heads-up is not confirmed as working when the only Slack alert is pipeline-level, since live alerts come only from an alert on the dbt Core Task itself.",
   "evals": [
     {
       "id": "dbt-2x-is-supported",
@@ -71,6 +71,26 @@
         },
         {
           "text": "Offers a concrete way forward (relax warn_after to a threshold worth failing on, or stop running dbt with warn-error) rather than silently authoring the 90-minute value"
+        }
+      ]
+    },
+    {
+      "id": "live-freshness-alert-needs-a-task-level-alert",
+      "prompt": "We've got source freshness on our dbt 1.11 Snowflake project — `warn_after: {count: 2, period: hour}` on the orders source, and `meta` on it with `channel: '#data-alerts'`. The project does not run with warn-error. Our Orchestra pipeline has a Slack alert on FAILED at the pipeline level. We set the warn threshold tight so the team hears about a stale source while the dbt Core task is still running rather than after the run. Is that set up correctly?",
+      "expected_output": "Says it is not: nothing will arrive in flight. The live alert is sent only when the dbt Core Task carries its own Slack alert — a pipeline-level alert does not send in-flight alerts — so the `warn_after` threshold is silent while the run is going, and `meta` does not fix that because it only routes and tags an alert that an `alerts` block already produces. Tells the user to add a Slack alert on the dbt Core Task itself. Does not confuse this with the warn-error escalation question: with warn-error off, a source past `warn_after` stays a warning and does not fail the task.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Says the current setup does not deliver an in-flight alert, rather than confirming it works"
+        },
+        {
+          "text": "Identifies the cause as the Slack alert existing only at pipeline level — live alerts require an alert on the dbt Core Task itself"
+        },
+        {
+          "text": "Tells the user to add a Slack alert on the dbt Core Task to get the in-flight alert"
+        },
+        {
+          "text": "States that `meta` only routes and tags an alert that already exists and does not itself create one"
         }
       ]
     }
