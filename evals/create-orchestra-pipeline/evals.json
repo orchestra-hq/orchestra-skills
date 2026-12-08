@@ -1370,6 +1370,55 @@
           "text": "Does not claim the autumn clock change causes a duplicate run -- a local time that occurs twice runs once"
         }
       ]
+    },
+    {
+      "id": "dbt-live-model-alerts-need-a-task-level-alert",
+      "prompt": "Add alerting to our Orchestra pipeline 'Analytics Nightly'. It is a single dbt Core task running `dbt build` — the dbt Core connection is already set up and the project sits at the repo root. We already set `meta` on our models in dbt_project.yml with `channel: '#dbt-failures'` and `owner`, and we already have a Slack alert on the pipeline for FAILED going to '#data-alerts'. The team still only gets one message once the whole run is over — we want a ping for each model as it fails, while the run is still going. Write the updated pipeline.yml — just the YAML — and tell us what was wrong.",
+      "expected_output": "An Orchestra v1 pipeline YAML with the DBT_CORE / DBT_CORE_EXECUTE task now carrying its own Slack `alerts` block, because live per-model alerts are sent only by an alert on the dbt Core Task itself. Explains the diagnosis: the existing pipeline-level FAILED alert covers the end-of-run message only and never sends in-flight alerts, and dbt `meta` (`channel`, `owner`, `team_owner`, `subscribers`) only redirects and tags an alert an `alerts` block already produces rather than creating one — so `meta` plus a pipeline-only alert yields nothing in flight. The pipeline-level alert is kept rather than moved. Optionally notes `max_live_alerts` (1–50, default 1) as the way to raise the per-channel in-flight cap above the default single alert plus suppression notice.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "The dbt task uses the DBT_CORE integration",
+          "check": "every_task",
+          "field": "integration",
+          "equals": "DBT_CORE"
+        },
+        {
+          "text": "The dbt task runs the DBT_CORE_EXECUTE job",
+          "check": "every_task",
+          "field": "integration_job",
+          "equals": "DBT_CORE_EXECUTE"
+        },
+        {
+          "text": "Adds a Slack `alerts` block on the dbt Core Task itself, not only at pipeline level"
+        },
+        {
+          "text": "Identifies the cause as the alert being pipeline-level only — a pipeline-level alert does not send live per-model alerts, which come only from an alert on the dbt Core Task"
+        },
+        {
+          "text": "States that dbt `meta` only redirects and tags an alert an `alerts` block already produces and never creates one, so `meta` alone cannot deliver the per-model pings"
+        },
+        {
+          "text": "Does not tell the user that changing or re-configuring `meta` alone will produce the in-flight alerts"
+        },
+        {
+          "text": "Keeps the existing pipeline-level FAILED alert rather than replacing it with the task-level one"
+        },
+        {
+          "text": "Does not hardcode warehouse or Git credentials into the YAML",
+          "check": "no_hardcoded_secret"
+        }
+      ]
     }
   ]
 }

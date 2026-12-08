@@ -118,7 +118,9 @@ false-alarm. Explain the reasoning in your handoff so the user can tune it.
 `warn-error`, a source past `warn_after` is escalated to an error: the live alert is sent as a
 failure and the dbt Core Task fails. Check for `warn-error` before setting a deliberately tight
 `warn_after` as an early signal, and tell the user when the threshold you author is one that will
-stop the run rather than just flag it
+stop the run rather than just flag it. The live alert only reaches Slack if the dbt Core Task
+carries its own Slack alert — a pipeline-level alert doesn't send in-flight alerts, so a threshold
+authored as an early signal is silent without one, even though the run still fails
 ([live alerts during a dbt Core task run](https://docs.getorchestra.io/docs/guides/dbt-core/orchestra-setup#live-alerts-during-a-dbt-core-task-run)).
 
 ## Verifying (without running it for them)
