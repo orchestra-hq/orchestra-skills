@@ -1,12 +1,12 @@
 {
   "name": "orchestra",
-  "description": "Skills for working with Orchestra data pipelines — diagnose and fix failed runs, triage with a merge gate, author pipeline YAML, set up dbt Slim CI, configure dbt state-aware orchestration (source freshness and build_after), run Snowflake data-quality tests, review a workspace against best practices, and merge duplicate pipelines. MCP-native.",
-  "version": "1.26.0",
+  "description": "Skills for working with Orchestra data pipelines — diagnose and fix failed runs, triage with a merge gate, author pipeline YAML, set up dbt Slim CI, cut dbt build cost and runtime, configure dbt state-aware orchestration (source freshness and build_after), run Snowflake data-quality tests, review a workspace against best practices, and merge duplicate pipelines. MCP-native.",
+  "version": "1.27.0",
   "author": {
     "name": "Orchestra"
   },
   "license": "Apache-2.0",
   "homepage": "https://www.getorchestra.io/",
   "repository": "https://github.com/orchestra-hq/orchestra-skills",
-  "keywords": ["orchestra", "data-pipelines", "dbt", "slim-ci", "state-aware-orchestration", "source-freshness", "build-after", "snowflake", "data-quality", "mcp"]
+  "keywords": ["orchestra", "data-pipelines", "dbt", "slim-ci", "cost-optimisation", "state-aware-orchestration", "source-freshness", "build-after", "snowflake", "data-quality", "mcp"]
 }

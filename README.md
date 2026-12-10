@@ -45,6 +45,7 @@ Each skill auto-triggers when your prompt matches it — just describe the probl
 | [`orchestra-dbt-slim-ci-setup`](skills/orchestra/skills/orchestra-dbt-slim-ci-setup/SKILL.md) | Retrofit dbt Slim CI (`run-pipeline`, `latest_production`, `state:modified+`, `--defer`) onto an existing production dbt pipeline, auditing and consolidating earlier attempts first. | _"Set up dbt Slim CI in Orchestra"_, _"What's missing from our dbt CI?"_ |
 | [`configure-dbt-source-freshness`](skills/orchestra/skills/configure-dbt-source-freshness/SKILL.md) | Author dbt source freshness (warehouse-correct `loaded_at_field`/thresholds) and enable `use_state_orchestration` so Orchestra skips downstream models when sources are unchanged. | _"Set up source freshness for state-aware orchestration"_ |
 | [`configure-dbt-build-after`](skills/orchestra/skills/configure-dbt-build-after/SKILL.md) | Author per-model `build_after` (SLA + upstream-freshness gating) so Orchestra rebuilds a model only when it's due and its data is fresh. | _"Make my marts state-aware — only rebuild when due and fresh"_ |
+| [`reduce-dbt-build-costs`](skills/orchestra/skills/reduce-dbt-build-costs/SKILL.md) | Rank dbt models, tests, hooks and jobs by runtime and cost from run artifacts and query history, find avoidable builds and slow models, and ship approved changes as one PR or pipeline change each. Works on dbt Core (Orchestra or self-run) and dbt Cloud. | _"Why is our dbt run so slow/expensive?"_, _"Should this model be incremental?"_ |
 
 #### Data-quality testing
 

@@ -19,6 +19,7 @@ Each plugin is a single source of truth for its own skills — no generated copi
 | Prepare a fix on a branch, validate, summarize, and stop for approval | `triage-orchestra-pipeline` | `skills/orchestra/skills/triage-orchestra-pipeline/SKILL.md` |
 | Downstream symptom with no obvious pipeline error | `triage-orchestra-pipeline` (symptom-first path) | same |
 | Set up dbt Slim CI in Orchestra on an existing production pipeline | `orchestra-dbt-slim-ci-setup` | `skills/orchestra/skills/orchestra-dbt-slim-ci-setup/SKILL.md` |
+| Cut what dbt builds cost, or work out whether a model should be incremental | `reduce-dbt-build-costs` | `skills/orchestra/skills/reduce-dbt-build-costs/SKILL.md` |
 
 Read the full `SKILL.md` for the matching skill before changing pipelines, opening pull requests, or calling external APIs.
 
