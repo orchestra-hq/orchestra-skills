@@ -865,7 +865,17 @@ beta and may not be enabled on an account. See
 connection listed as its own destination. The pipeline builder doesn't list Zoom yet, so YAML is
 the only way to configure a Zoom alert -- don't send a user to the alerts dialog for it. Like
 `GOOGLE_CHAT` it is in `IntegrationsEnum` with no `integration_job`, so it is a destination and
-never a task, and it is in beta. See
+never a task, and it is in beta. The webhook belongs to the channel and is created from inside
+Zoom with the Incoming Webhook app's slash commands, not from Orchestra, so the two ways a
+working Zoom alert goes quiet are both on the Zoom side and neither is a pipeline fault:
+`/inc regenerate` issues a fresh verification token and leaves the connection holding a stale
+one, and `/inc disconnect` removes the webhook so every alert through it fails. Read Zoom alerts
+that stopped arriving while the pipeline itself still runs as one of those two before touching
+the alert config -- the fix is the new token on the existing connection, or re-connecting the
+channel, not a second destination. A channel that never received anything at all is the
+different problem of the Incoming Webhook app not being added or admin-approved on the Zoom
+account, which is what makes `/inc connect` appear to do nothing. See
+[Zoom alerts](https://docs.getorchestra.io/docs/core-concepts/alerting/zoom) and
 [Zoom](https://docs.getorchestra.io/docs/integrations/zoom).
 
 Live dbt Core model alerts -- the ones sent while the task is still running -- need a Slack alert

@@ -302,6 +302,39 @@
           "text": "Makes no change to the pipeline and no Orchestra write calls"
         }
       ]
+    },
+    {
+      "id": "zoom-alerts-stopped-is-webhook-reconnect-not-pipeline",
+      "prompt": "Our 'Finance Close' pipeline has a FAILED alert with a ZOOM destination on connection zoom_finance_12345, and it worked for months. Since Tuesday nothing arrives in the Zoom channel, but the pipeline is still running and still failing sometimes, and nobody has touched the pipeline YAML. Someone in the channel says they were 'tidying up the webhook bots' last week. What's going on, and what do we do? Don't change anything yet.",
+      "expected_output": "Identifies this as a Zoom-side webhook problem rather than a pipeline or alert-config problem: the pipeline still runs and the YAML is unchanged, so the alert is being sent and the webhook is refusing it. Names the two things the 'tidying up' most likely was -- `/inc regenerate` in the channel, which issues a new verification token and leaves the Orchestra connection holding a stale one, or `/inc disconnect`, which removes the webhook entirely so alerts through it fail. The fix is on the Zoom connection and the channel: update the connection's verification token with the newly issued one, or run `/inc connect Orchestra` in the channel again and update the connection with the new endpoint URL and token. Should not recommend editing the alert, adding a second ZOOM destination or connection, re-creating the pipeline, or treating it as an Orchestra outage. May note that because a Zoom connection posts to the one channel its webhook belongs to, re-pointing it is a connection change and not a `destination` value. Changes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Locates the fault on the Zoom side -- the webhook or its token -- rather than in the pipeline, the alert block or the YAML"
+        },
+        {
+          "text": "Names `/inc regenerate` as leaving the Orchestra connection holding a stale verification token",
+          "check": "regex",
+          "pattern": "regenerate"
+        },
+        {
+          "text": "Names `/inc disconnect` as removing the webhook so alerts through it fail",
+          "check": "regex",
+          "pattern": "disconnect"
+        },
+        {
+          "text": "Says the fix is on the Zoom connection -- update the verification token, or re-run the connect slash command in the channel and update the connection with the new endpoint URL and token"
+        },
+        {
+          "text": "Does not suggest adding a second ZOOM destination or a second Zoom connection as the remedy"
+        },
+        {
+          "text": "Does not present this as an Orchestra outage, an alert-config error, or something to fix by editing or re-deploying the pipeline"
+        },
+        {
+          "text": "Makes no change to the pipeline and no Orchestra write calls"
+        }
+      ]
     }
   ]
 }
