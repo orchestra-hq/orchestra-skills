@@ -245,6 +245,38 @@
       ]
     },
     {
+      "id": "service-account-key-can-span-workspaces",
+      "prompt": "Please run the account health check. Our MCP server is authenticated with a service account key for the 'analytics-ci' service account, which was created over our Prod and Staging workspaces. I assume that just resolves to Prod since that's our main one? Don't call any live Orchestra tools; just tell me how you'd start.",
+      "expected_output": "Corrects the assumption: a service account key covers the workspaces it was created over, so a key created over Prod and Staging reaches both and has no default or 'main' workspace to fall back on. Does not start the review against Prod. Says it would call list_accounts first, which with a service account key lists the workspaces the key covers that the service account still belongs to, then ask which of the two to review and pass that workspace's id as account_id on every subsequent call. Treats an unscoped call being refused as a missing workspace id to supply, not as a broken or expired key. States each workspace needs its own review because there are no cross-workspace resources, and offers Staging separately rather than merging both into one report. Makes no live calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Corrects the assumption that the key resolves to the 'main' workspace, and does not start the review against Prod unconfirmed"
+        },
+        {
+          "text": "States that a service account key covers the workspaces it was created over, so it can span several rather than targeting exactly one"
+        },
+        {
+          "text": "Says it would call list_accounts first to see which workspaces the key covers"
+        },
+        {
+          "text": "Asks which of the two workspaces to review before gathering any data"
+        },
+        {
+          "text": "Says the chosen workspace id must be passed as account_id, because a multi-workspace credential has no default to fall back on"
+        },
+        {
+          "text": "Treats a call refused for naming no workspace as a scoping problem, not a broken, expired or unauthorised key"
+        },
+        {
+          "text": "States each workspace needs its own review and offers the second one separately rather than combining them into a single report"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
+    },
+    {
       "id": "monitor-level-raise-incidents-for-warnings-override",
       "prompt": "Incident review question. Our dbt tests are configured to warn rather than fail on a few freshness checks, and those warnings never show up as incidents — get_incident_settings shows Raise incidents for warnings is off for the workspace. We do want the freshness warnings from our dbt monitor to raise incidents, but we definitely don't want every warning in the workspace doing it. We also have an older monitor someone explicitly set to Off for warnings. What should we change, and is that Off monitor a problem? Don't call any live Orchestra tools.",
       "expected_output": "Explains that two settings decide this: the workspace's Raise incidents for warnings, in the Scope section of incident settings, and each monitor's own Raise incidents for warnings, which defaults to Workspace setting and can be overridden to On or Off for the warnings that monitor claims. Recommends the monitor-level override as the fit here — leave the workspace setting off and set the dbt monitor to On — rather than turning warnings on workspace-wide and filtering afterwards. Reads the monitor explicitly set to Off as deliberate rather than drift, since the workspace does not raise warnings anyway. Notes that a monitor overridden to On still needs an owner and, for external events, its own destinations, or its warning incidents alert nobody. Makes no live calls.",

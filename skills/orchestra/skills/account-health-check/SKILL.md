@@ -24,7 +24,9 @@ something fixed, hand off to `create-orchestra-pipeline` or `fix-orchestra-pipel
 
 The workspace is determined by the credential behind the connected Orchestra MCP server. Don't
 assume that is a single workspace: a workspace API key targets exactly one, but an OAuth
-sign-in or a personal user API key can cover several, in which case nothing is reviewed until
+sign-in, a personal user API key, or a [service
+account](https://docs.getorchestra.io/docs/organisation-settings/service-accounts) key created
+over more than one workspace can each cover several, in which case nothing is reviewed until
 you say which. Call `list_accounts` first, and if it returns more than one workspace, confirm
 which one the user means and pass its id as `account_id` on every call — a review silently
 assembled from the wrong workspace is worse than one that paused to ask. Each workspace needs
