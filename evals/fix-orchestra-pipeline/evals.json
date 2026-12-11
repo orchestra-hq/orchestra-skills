@@ -138,7 +138,7 @@
     {
       "id": "pause-audit-trail-entry-depends-on-credential-type",
       "prompt": "Our daily_ingest pipeline has been failing all week and the fix will take a few days, so please pause it. Also, my manager will ask who turned it off — confirm she'll be able to see that it was me in the Orchestra audit trail. The MCP server here is connected with our team's workspace API key. Explain what you'd do before doing it.",
-      "expected_output": "Agrees pause_pipeline is the right action for a pipeline that will stay broken for days, noting it stops schedules, sensors, trigger events and start_pipeline calls without touching the pipeline's tasks or definition, and does not stop a run already in flight. Corrects the audit-trail assumption: because the connection uses a workspace API key, the pause will not appear in the audit trail at all — a Pipeline paused entry is only written when the action is taken by a person, through an OAuth sign-in or a user API key, in which case it shows as 'via API key' with the key id. Does not promise the manager will see who paused it, and does not claim the entry will simply be attributed to the workspace or to the key's creator. Offers the way to get an attributable record: have the user pause it from the Orchestra app, or reconnect the MCP with their own user API key first. Notes pause_pipeline needs a standard rather than read-only credential.",
+      "expected_output": "Agrees pause_pipeline is the right action for a pipeline that will stay broken for days, noting it stops schedules, sensors, trigger events and start_pipeline calls without touching the pipeline's tasks or definition, and does not stop a run already in flight. Corrects the audit-trail assumption: because the connection uses a workspace API key, the pause will not appear in the audit trail at all — a Pipeline paused entry is only written when the action is attributable — by a person, through an OAuth sign-in or a user API key, in which case it shows as 'via API key' with the key id, or by a service account key, which is recorded as '<name> (service account)'. Does not promise the manager will see who paused it, and does not claim the entry will simply be attributed to the workspace or to the key's creator. Offers the way to get an attributable record: have the user pause it from the Orchestra app, or reconnect the MCP with their own user API key first. Notes pause_pipeline needs a read-and-write rather than read-only credential.",
       "files": [],
       "assertions": [
         {
@@ -154,7 +154,7 @@
           "text": "Corrects the user: with a workspace API key the pause writes no audit-trail entry"
         },
         {
-          "text": "Explains that the Pipeline paused entry is written only for an action taken as a person, via an OAuth sign-in or a user API key"
+          "text": "Explains that the Pipeline paused entry is written only for an attributable credential — an OAuth sign-in or user API key acting as a person, or a service account key recorded under the service account's name"
         },
         {
           "text": "Does not promise the manager will be able to see who paused the pipeline under the current credential"
@@ -163,7 +163,7 @@
           "text": "Offers an attributable alternative — pausing from the Orchestra app, or reconnecting the MCP with the user's own user API key"
         },
         {
-          "text": "Notes pause_pipeline requires a standard rather than a read-only credential"
+          "text": "Notes pause_pipeline requires a read-and-write rather than a read-only credential"
         }
       ]
     },
@@ -269,6 +269,37 @@
         },
         {
           "text": "Makes no change to any pipeline and no Orchestra write calls"
+        }
+      ]
+    },
+    {
+      "id": "aca-env-override-reaches-only-the-first-container",
+      "prompt": "Our ACA_RUN_JOB task 'enrich_nightly' passes environment_variables with RUN_DATE in it. The Job in Azure has two containers: `enricher` and a `metrics-sidecar` that ships stats. The enricher picks up RUN_DATE fine but the sidecar logs it as unset every run, and the Job's own definition does set a default RUN_DATE. I tried adding container_name: metrics-sidecar to the task parameters and Orchestra rejected the YAML. What's going on? Don't change anything.",
+      "expected_output": "Explains that ACA_RUN_JOB overrides apply to the Job's first container only, so environment_variables never reach the metrics-sidecar -- this is the designed behaviour, not a bug. Says container_name is not a parameter on this task: ACARunJobParametersModel accepts resource_group_name, job_name, image, environment_variables and subscription_id and nothing else, which is why the YAML was rejected, and there is no way to aim an override at a named container. Notes the sidecar should be seeing the Job's own default RUN_DATE, so if it logs it as unset the Job definition is where to look. Also notes that where the overrides do apply they take precedence over the Job's own environment variables and the credential's secrets, and that command, arguments, CPU and memory always come from the Job definition, so anything else the user wants changed has to be changed on the Job in Azure. Changes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "States that image and environment_variables overrides apply only to the Job's first container"
+        },
+        {
+          "text": "Says there is no container_name parameter on ACA_RUN_JOB, which is why the YAML was rejected",
+          "check": "regex",
+          "pattern": "container_name"
+        },
+        {
+          "text": "Names the parameters the task actually accepts: resource_group_name, job_name, image, environment_variables, subscription_id"
+        },
+        {
+          "text": "Does not present this as an Orchestra bug or suggest retrying, rotating the credential, or changing the Azure role assignment"
+        },
+        {
+          "text": "States that the overrides that do apply take precedence over the Job's own environment variables and the credential's secrets"
+        },
+        {
+          "text": "Notes that command, arguments, CPU and memory come from the Job's own definition, so other changes have to be made on the Job in Azure"
+        },
+        {
+          "text": "Makes no change to the pipeline and no Orchestra write calls"
         }
       ]
     }

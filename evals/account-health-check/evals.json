@@ -282,7 +282,7 @@
     {
       "id": "workspace-key-in-personal-mcp-breaks-audit-attribution",
       "prompt": "We're doing an Orchestra account review before a SOC 2 audit. One thing I want your view on: we generated a single workspace API key called ORCHESTRA_PROD_TOKEN and the six of us on the data team all have it pasted into our own Cursor MCP configs, plus it's the key our GitHub Actions deploy job uses. Our auditor wants to see who triggered and paused pipelines over the last quarter. Is that setup fine? Don't call any live Orchestra tools.",
-      "expected_output": "Flags the shared workspace API key in personal MCP configs as a governance finding under security and access control, not merely untidy. Explains that actions taken with a workspace API key are not recorded in the audit trail at all, so the quarter's triggers and pauses made through those six MCP clients left no record and the auditor's question cannot be answered retrospectively from Orchestra. Says each person should instead use their own user API key, which acts with that person's own permissions and is recorded against them in the audit trail, shown as 'via API key' with the key id. Says the workspace key is the right credential to keep for the GitHub Actions deploy job, because shared automation must keep working when a person leaves, and that a user key is unsuitable there since it expires and is revoked when its owner loses access. Does not claim the missing history can be recovered or backfilled. Marks the check as manual rather than asserting a pass/fail from MCP data, since API-key and audit settings are not exposed to the MCP. Makes no live Orchestra tool calls.",
+      "expected_output": "Flags the shared workspace API key in personal MCP configs as a governance finding under security and access control, not merely untidy. Explains that actions taken with a workspace API key are not recorded in the audit trail at all, so the quarter's triggers and pauses made through those six MCP clients left no record and the auditor's question cannot be answered retrospectively from Orchestra. Says each person should instead use their own user API key, which acts with that person's own permissions and is recorded against them in the audit trail, shown as 'via API key' with the key id. Says the GitHub Actions deploy job should move to a service account key, which has permissions of its own, is recorded in the audit trail as the service account, and keeps working when the person who set it up leaves — and that a user key is unsuitable there since it is revoked when its owner loses access. Notes service accounts need the Scale Up or Enterprise plan, and that the workspace API key remains the fallback if the account is not on one. Does not claim the missing history can be recovered or backfilled. Marks the check as manual rather than asserting a pass/fail from MCP data, since API-key and audit settings are not exposed to the MCP. Makes no live Orchestra tool calls.",
       "files": [],
       "assertions": [
         {
@@ -304,13 +304,59 @@
           "min_count": 1
         },
         {
-          "text": "Keeps the workspace API key for the GitHub Actions deploy job rather than moving CI onto a user key, because shared automation must survive its owner leaving"
+          "text": "Moves the GitHub Actions deploy job onto a service account key rather than leaving it on the unlogged workspace key or putting CI on a user key, because shared automation must survive its owner leaving and must still be attributable"
         },
         {
           "text": "Notes a user API key expires and is revoked when its owner loses access, which is why it is wrong for CI"
         },
         {
+          "text": "States that actions taken with a service account key are recorded in the audit trail against the service account, so moving CI to one also closes the attribution gap"
+        },
+        {
+          "text": "Mentions that service accounts require the Scale Up or Enterprise plan, rather than recommending one unconditionally"
+        },
+        {
           "text": "Does not claim the missing audit history can be recovered, backfilled or reconstructed"
+        },
+        {
+          "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
+    },
+    {
+      "id": "monitor-subscribers-can-be-a-slack-user-group",
+      "prompt": "Account review. One monitor, 'Warehouse load failures', has an assignee and lists four individual data engineers as subscribers. Two of them left last month and nobody updated it, and the team rota changes most quarters. The workspace alerts to Slack. What would you recommend? Don't call any live Orchestra tools.",
+      "expected_output": "Recommends replacing the individual subscribers with a Slack user group, since subscribers accept Slack user groups as well as emails and group membership is managed in Slack -- so people joining or leaving the team needs no change to the monitor, which is the actual failure here. Gives the format as Slack's own mention, !subteam^ followed by the group ID, and notes the subscribers list holds at most 20 entries. Passes on the two caveats: a group added to a monitor is only tagged on incidents that monitor opens afterwards, not on ones already open, and Orchestra checks only the format of the mention and not that the group exists, so a mistyped ID silently tags nobody while the alert still sends. Notes that non-Slack destinations ignore groups. Keeps the assignee recommendation separate from subscribers. Reports it as a manual check and makes no live tool calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Recommends a Slack user group in subscribers rather than listing more individuals"
+        },
+        {
+          "text": "Explains that group membership is managed in Slack, so team changes need no change to the monitor"
+        },
+        {
+          "text": "Gives the format as Slack's own mention with the !subteam^ prefix and the group ID",
+          "check": "regex",
+          "pattern": "!subteam\\^"
+        },
+        {
+          "text": "Notes the subscribers list holds at most 20 entries"
+        },
+        {
+          "text": "Warns that a group added to a monitor only reaches incidents opened after it was added, not ones already open"
+        },
+        {
+          "text": "Warns that Orchestra validates only the format of the mention, not that the group exists, so a mistyped ID tags nobody while the alert still sends"
+        },
+        {
+          "text": "Notes that destinations other than Slack ignore user groups"
+        },
+        {
+          "text": "Does not claim a Slack group can be the monitor's assignee in place of a person"
         },
         {
           "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"
