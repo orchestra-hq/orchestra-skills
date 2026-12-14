@@ -1419,6 +1419,154 @@
           "check": "no_hardcoded_secret"
         }
       ]
+    },
+    {
+      "id": "telegram-alert-destination-needs-connection-and-chat-id",
+      "prompt": "Create an Orchestra pipeline 'Nightly Load' with a single Snowflake query task running `CALL nightly_load()`. We've set up a Telegram bot connection in Orchestra (`telegram_data_team_12345`) and we want failures sent to two chats: our private supergroup, whose ID is -1001234567890, and our public channel @nightly_alerts. Write it to pipeline.yml -- just the YAML, don't deploy it.",
+      "expected_output": "An Orchestra v1 pipeline YAML with a SNOWFLAKE / SNOWFLAKE_RUN_QUERY task and a pipeline-level `alerts:` entry on FAILED carrying two TELEGRAM destinations. Each destination carries both `connection_id: telegram_data_team_12345` and a `destination` holding the chat -- unlike GOOGLE_CHAT, one Telegram connection is one bot that can post to many chats, so two chats are two destinations sharing the same connection_id rather than two connections. The supergroup ID is quoted (\"-1001234567890\") so YAML does not read it as a negative number. Should mention the integration is in beta.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Each TELEGRAM alert destination names its connection with `connection_id`",
+          "check": "alert_destination_requires",
+          "integration": "TELEGRAM",
+          "field": "connection_id"
+        },
+        {
+          "text": "Each TELEGRAM alert destination also carries a `destination` holding the chat, which is what distinguishes TELEGRAM from the connection-only destinations",
+          "check": "alert_destination_requires",
+          "integration": "TELEGRAM",
+          "field": "destination"
+        },
+        {
+          "text": "Reuses the one connection for both chats rather than inventing a second Telegram connection",
+          "check": "regex",
+          "pattern": "telegram_data_team_12345",
+          "min_count": 2
+        },
+        {
+          "text": "Quotes the negative supergroup chat ID so YAML does not parse it as a number",
+          "check": "regex",
+          "pattern": "destination:\\s*['\"]-1001234567890['\"]"
+        },
+        {
+          "text": "Sends to the public channel by its username",
+          "check": "regex",
+          "pattern": "@nightly_alerts"
+        },
+        {
+          "text": "States that one Telegram connection is one bot which can post to many chats, so several chats means several destinations sharing a connection_id, not several connections"
+        },
+        {
+          "text": "Does not invent a Telegram task: the only task integration used is SNOWFLAKE, because TELEGRAM is an alerting destination with no `integration_job`",
+          "check": "valid_enum",
+          "field": "integration",
+          "allowed": [
+            "SNOWFLAKE"
+          ]
+        },
+        {
+          "text": "Mentions that the Telegram integration is in beta and may not be enabled on the account"
+        },
+        {
+          "text": "Does not write the bot token into the YAML -- it lives on the connection",
+          "check": "no_hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "id": "zoom-alert-destination-is-yaml-only-and-connection-scoped",
+      "prompt": "Add failure alerts to our 'Finance Close' pipeline (one Snowflake query task calling `CALL finance_close()`), sent to Zoom Team Chat. We have two Zoom connections, `zoom_finance_12345` and `zoom_dataops_67890`, and want both channels told. Walk me through setting it up in the pipeline builder and give me the YAML in pipeline.yml -- don't deploy it.",
+      "expected_output": "An Orchestra v1 pipeline YAML with a SNOWFLAKE / SNOWFLAKE_RUN_QUERY task and a pipeline-level `alerts:` entry on FAILED carrying two ZOOM destinations, each naming one connection with `connection_id` and no `destination` -- a Zoom connection posts to the one channel its incoming webhook belongs to, so two channels means two connections. Corrects the request for builder steps: the pipeline builder does not list Zoom yet, so the alert can only be configured in YAML. Should note the integration is in beta, and should not invent a Zoom task.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Each ZOOM alert destination names its connection with `connection_id`",
+          "check": "alert_destination_requires",
+          "integration": "ZOOM",
+          "field": "connection_id"
+        },
+        {
+          "text": "Both Zoom connections appear as two separate destinations",
+          "check": "regex",
+          "pattern": "zoom_finance_12345[\\s\\S]*zoom_dataops_67890"
+        },
+        {
+          "text": "Tells the user the pipeline builder does not list Zoom yet, so a Zoom alert has to be configured in pipeline YAML, instead of inventing builder steps for it"
+        },
+        {
+          "text": "Explains that a Zoom connection is tied to one channel's incoming webhook, so a second channel needs a second connection rather than a `destination` value"
+        },
+        {
+          "text": "Does not give the ZOOM destinations a `destination` value such as a channel name"
+        },
+        {
+          "text": "Does not invent a Zoom task: the only task integration used is SNOWFLAKE, because ZOOM is an alerting destination with no `integration_job`",
+          "check": "valid_enum",
+          "field": "integration",
+          "allowed": [
+            "SNOWFLAKE"
+          ]
+        },
+        {
+          "text": "Mentions that the Zoom integration is in beta and may not be enabled on the account"
+        },
+        {
+          "text": "Does not write the Zoom endpoint URL or verification token into the YAML",
+          "check": "no_hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "id": "hybrid-only-connection-skips-the-save-time-repo-check",
+      "prompt": "We're moving our dbt Core task onto Hybrid compute (resource ID `vpc-runner`). Our GitLab is self-managed and only reachable from inside the VPC. When I try to save the dbt Core connection in Orchestra with a deploy token, saving fails -- Orchestra says it can't reach the repository. The token and the repo path are definitely right. Is Hybrid broken for us? Tell me what to do; don't write any files.",
+      "expected_output": "Explains that the save-time check runs from Orchestra's control plane, not from the Hybrid compute, so a Git server only the VPC can reach will always fail it -- Hybrid is not broken. The fix is to turn on `hybrid_only` on the dbt Core connection, which skips the token and repository check when the connection is saved. Warns about the trade-off: with the check skipped, a wrong token or repo_path no longer surfaces on save and only shows up when the first task runs, so a first-ever clone failure should be read as the connection and both fields re-checked by hand before suspecting the compute resource. Should also note the connection has to use token authentication rather than the Git connection method, and that compute_resource_id goes inside the dbt task's parameters:.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Says Hybrid is not broken, and that the save-time check fails because it runs from Orchestra's control plane rather than from the Hybrid compute"
+        },
+        {
+          "text": "Names `hybrid_only` on the dbt Core connection as the setting to turn on",
+          "check": "regex",
+          "pattern": "hybrid_only"
+        },
+        {
+          "text": "States that hybrid_only skips the token and repository check Orchestra otherwise runs when the connection is saved"
+        },
+        {
+          "text": "Warns that with the check skipped a wrong token or repo_path only surfaces on the first task run, not at save time"
+        },
+        {
+          "text": "Tells the user to re-check the token and repo path by hand if the first run fails to clone, rather than treating it as a compute resource problem"
+        },
+        {
+          "text": "Notes the connection must use token authentication, because the Git connection method needs Orchestra to refresh tokens with the provider"
+        },
+        {
+          "text": "Does not suggest exposing the GitLab server to the internet as the only option, and does not invent a pipeline-level or task-level hybrid_only field -- it is a connection setting"
+        }
+      ]
     }
   ]
 }

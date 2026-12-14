@@ -291,7 +291,15 @@ external-event monitor with no destinations (its incidents alert nobody). → Se
 destinations where there is no pipeline behind the events. Note while reviewing: a monitor grouping
 by asset or by downstream dbt models puts one task run's failures on several incidents, and each
 incident alerts separately, so check the alert budget in `get_incident_settings` is sized for that
-rather than reading the extra alerts as misconfiguration. Docs:
+rather than reading the extra alerts as misconfiguration. Also worth raising where a monitor
+names one person: `subscribers` accepts Slack **user groups** as well as emails, written as
+Slack's own mention (`!subteam^S0A6R0YDZKP`, at most 20 entries in the list). A group is tagged
+in the Slack alert's subscribers line and its membership is managed in Slack, so coverage
+survives someone leaving the team with no change to the monitor — the better recommendation
+than adding three more individuals. Two caveats to pass on: a group added to a monitor only
+reaches incidents that monitor opens afterwards, not ones already open, and Orchestra checks
+only the format of the mention, not that the group exists, so a mistyped ID silently tags
+nobody while the alert still sends. Non-Slack destinations ignore groups. Docs:
 `/docs/core-concepts/incidents/monitors`, `/docs/core-concepts/incidents/alerts`.
 
 **5.10 Auto-resolve on success is on, and read with its timing in mind** — *Low*

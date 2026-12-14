@@ -245,6 +245,38 @@
       ]
     },
     {
+      "id": "service-account-key-can-span-workspaces",
+      "prompt": "Please run the account health check. Our MCP server is authenticated with a service account key for the 'analytics-ci' service account, which was created over our Prod and Staging workspaces. I assume that just resolves to Prod since that's our main one? Don't call any live Orchestra tools; just tell me how you'd start.",
+      "expected_output": "Corrects the assumption: a service account key covers the workspaces it was created over, so a key created over Prod and Staging reaches both and has no default or 'main' workspace to fall back on. Does not start the review against Prod. Says it would call list_accounts first, which with a service account key lists the workspaces the key covers that the service account still belongs to, then ask which of the two to review and pass that workspace's id as account_id on every subsequent call. Treats an unscoped call being refused as a missing workspace id to supply, not as a broken or expired key. States each workspace needs its own review because there are no cross-workspace resources, and offers Staging separately rather than merging both into one report. Makes no live calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Corrects the assumption that the key resolves to the 'main' workspace, and does not start the review against Prod unconfirmed"
+        },
+        {
+          "text": "States that a service account key covers the workspaces it was created over, so it can span several rather than targeting exactly one"
+        },
+        {
+          "text": "Says it would call list_accounts first to see which workspaces the key covers"
+        },
+        {
+          "text": "Asks which of the two workspaces to review before gathering any data"
+        },
+        {
+          "text": "Says the chosen workspace id must be passed as account_id, because a multi-workspace credential has no default to fall back on"
+        },
+        {
+          "text": "Treats a call refused for naming no workspace as a scoping problem, not a broken, expired or unauthorised key"
+        },
+        {
+          "text": "States each workspace needs its own review and offers the second one separately rather than combining them into a single report"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
+    },
+    {
       "id": "monitor-level-raise-incidents-for-warnings-override",
       "prompt": "Incident review question. Our dbt tests are configured to warn rather than fail on a few freshness checks, and those warnings never show up as incidents — get_incident_settings shows Raise incidents for warnings is off for the workspace. We do want the freshness warnings from our dbt monitor to raise incidents, but we definitely don't want every warning in the workspace doing it. We also have an older monitor someone explicitly set to Off for warnings. What should we change, and is that Off monitor a problem? Don't call any live Orchestra tools.",
       "expected_output": "Explains that two settings decide this: the workspace's Raise incidents for warnings, in the Scope section of incident settings, and each monitor's own Raise incidents for warnings, which defaults to Workspace setting and can be overridden to On or Off for the warnings that monitor claims. Recommends the monitor-level override as the fit here — leave the workspace setting off and set the dbt monitor to On — rather than turning warnings on workspace-wide and filtering afterwards. Reads the monitor explicitly set to Off as deliberate rather than drift, since the workspace does not raise warnings anyway. Notes that a monitor overridden to On still needs an owner and, for external events, its own destinations, or its warning incidents alert nobody. Makes no live calls.",
@@ -282,7 +314,7 @@
     {
       "id": "workspace-key-in-personal-mcp-breaks-audit-attribution",
       "prompt": "We're doing an Orchestra account review before a SOC 2 audit. One thing I want your view on: we generated a single workspace API key called ORCHESTRA_PROD_TOKEN and the six of us on the data team all have it pasted into our own Cursor MCP configs, plus it's the key our GitHub Actions deploy job uses. Our auditor wants to see who triggered and paused pipelines over the last quarter. Is that setup fine? Don't call any live Orchestra tools.",
-      "expected_output": "Flags the shared workspace API key in personal MCP configs as a governance finding under security and access control, not merely untidy. Explains that actions taken with a workspace API key are not recorded in the audit trail at all, so the quarter's triggers and pauses made through those six MCP clients left no record and the auditor's question cannot be answered retrospectively from Orchestra. Says each person should instead use their own user API key, which acts with that person's own permissions and is recorded against them in the audit trail, shown as 'via API key' with the key id. Says the workspace key is the right credential to keep for the GitHub Actions deploy job, because shared automation must keep working when a person leaves, and that a user key is unsuitable there since it expires and is revoked when its owner loses access. Does not claim the missing history can be recovered or backfilled. Marks the check as manual rather than asserting a pass/fail from MCP data, since API-key and audit settings are not exposed to the MCP. Makes no live Orchestra tool calls.",
+      "expected_output": "Flags the shared workspace API key in personal MCP configs as a governance finding under security and access control, not merely untidy. Explains that actions taken with a workspace API key are not recorded in the audit trail at all, so the quarter's triggers and pauses made through those six MCP clients left no record and the auditor's question cannot be answered retrospectively from Orchestra. Says each person should instead use their own user API key, which acts with that person's own permissions and is recorded against them in the audit trail, shown as 'via API key' with the key id. Says the GitHub Actions deploy job should move to a service account key, which has permissions of its own, is recorded in the audit trail as the service account, and keeps working when the person who set it up leaves — and that a user key is unsuitable there since it is revoked when its owner loses access. Notes service accounts need the Scale Up or Enterprise plan, and that the workspace API key remains the fallback if the account is not on one. Does not claim the missing history can be recovered or backfilled. Marks the check as manual rather than asserting a pass/fail from MCP data, since API-key and audit settings are not exposed to the MCP. Makes no live Orchestra tool calls.",
       "files": [],
       "assertions": [
         {
@@ -304,13 +336,59 @@
           "min_count": 1
         },
         {
-          "text": "Keeps the workspace API key for the GitHub Actions deploy job rather than moving CI onto a user key, because shared automation must survive its owner leaving"
+          "text": "Moves the GitHub Actions deploy job onto a service account key rather than leaving it on the unlogged workspace key or putting CI on a user key, because shared automation must survive its owner leaving and must still be attributable"
         },
         {
           "text": "Notes a user API key expires and is revoked when its owner loses access, which is why it is wrong for CI"
         },
         {
+          "text": "States that actions taken with a service account key are recorded in the audit trail against the service account, so moving CI to one also closes the attribution gap"
+        },
+        {
+          "text": "Mentions that service accounts require the Scale Up or Enterprise plan, rather than recommending one unconditionally"
+        },
+        {
           "text": "Does not claim the missing audit history can be recovered, backfilled or reconstructed"
+        },
+        {
+          "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
+    },
+    {
+      "id": "monitor-subscribers-can-be-a-slack-user-group",
+      "prompt": "Account review. One monitor, 'Warehouse load failures', has an assignee and lists four individual data engineers as subscribers. Two of them left last month and nobody updated it, and the team rota changes most quarters. The workspace alerts to Slack. What would you recommend? Don't call any live Orchestra tools.",
+      "expected_output": "Recommends replacing the individual subscribers with a Slack user group, since subscribers accept Slack user groups as well as emails and group membership is managed in Slack -- so people joining or leaving the team needs no change to the monitor, which is the actual failure here. Gives the format as Slack's own mention, !subteam^ followed by the group ID, and notes the subscribers list holds at most 20 entries. Passes on the two caveats: a group added to a monitor is only tagged on incidents that monitor opens afterwards, not on ones already open, and Orchestra checks only the format of the mention and not that the group exists, so a mistyped ID silently tags nobody while the alert still sends. Notes that non-Slack destinations ignore groups. Keeps the assignee recommendation separate from subscribers. Reports it as a manual check and makes no live tool calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Recommends a Slack user group in subscribers rather than listing more individuals"
+        },
+        {
+          "text": "Explains that group membership is managed in Slack, so team changes need no change to the monitor"
+        },
+        {
+          "text": "Gives the format as Slack's own mention with the !subteam^ prefix and the group ID",
+          "check": "regex",
+          "pattern": "!subteam\\^"
+        },
+        {
+          "text": "Notes the subscribers list holds at most 20 entries"
+        },
+        {
+          "text": "Warns that a group added to a monitor only reaches incidents opened after it was added, not ones already open"
+        },
+        {
+          "text": "Warns that Orchestra validates only the format of the mention, not that the group exists, so a mistyped ID tags nobody while the alert still sends"
+        },
+        {
+          "text": "Notes that destinations other than Slack ignore user groups"
+        },
+        {
+          "text": "Does not claim a Slack group can be the monitor's assignee in place of a person"
         },
         {
           "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"

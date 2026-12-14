@@ -381,6 +381,13 @@ clones from inside the network and the control plane can't reach the Git server:
 
 - The dbt Core or Python connection has to use **token authentication**; the Git connection
   method needs Orchestra to refresh tokens with the provider.
+- Turn on `hybrid_only` on that connection. Orchestra normally verifies the token and the
+  repository when the connection is saved, and that check runs from the control plane — which
+  can't reach a Git server only the Hybrid compute can see, so a working connection fails to save
+  without the flag. The cost is that the check is skipped entirely, so a wrong token or
+  `repo_path` no longer surfaces at save time and the first task run is what reports it. Read a
+  first-ever run failing to clone as the connection, and re-check both fields by hand, before
+  going near the compute resource.
 - Orchestra can't record the head commit, so a retry clones the latest commit on the branch
   rather than re-running the one that failed, and no production manifest is loaded — which is
   what `--defer --state latest_production` depends on.
@@ -823,8 +830,9 @@ alerts:
 ```
 
 A destination's `integration` is one of `EMAIL`, `DATADOG`, `GOOGLE_CHAT`, `MICROSOFT_TEAMS`,
-`PAGER_DUTY`, `SLACK`, `WEBHOOK`. `SLACK` and `EMAIL` address the target with `destination` (a
-channel or an address); the rest name a connection with `connection_id`.
+`PAGER_DUTY`, `SLACK`, `TELEGRAM`, `WEBHOOK`, `ZOOM`. `SLACK` and `EMAIL` address the target with
+`destination` (a channel or an address); most of the rest name a connection with `connection_id`
+and take no `destination`. `TELEGRAM` is the exception that needs both.
 
 `GOOGLE_CHAT` posts to a Google Chat space through that space's incoming webhook, so the space is
 fixed by the connection, not by `destination` -- a second space means a second connection listed as
@@ -837,6 +845,38 @@ a different integration. Its connection authenticates with
 the space's webhook URL, which carries a token: treat it as a credential, and expect a Workspace
 admin to have allowed incoming webhooks before the connection can be created at all. See
 [Google Chat](https://docs.getorchestra.io/docs/integrations/google_chat).
+
+`TELEGRAM` takes both fields: `connection_id` names the connection holding the bot token, and
+`destination` is the chat to post in. One connection is one bot and that bot can post to any
+number of chats, so several chats means several destinations sharing one `connection_id` -- the
+opposite of the `GOOGLE_CHAT` rule above. A public channel can be addressed by username
+(`@my_alerts_channel`); a private channel, group or supergroup needs its numeric ID, which for
+supergroups and channels is negative and starts with `-100` -- quote it, or YAML reads it as a
+number. Two failures are worth recognising on sight rather than debugging as credentials: *chat
+not found* means the bot was never added to that chat (as an administrator with **Post messages**
+for a channel, as a member for a group), not a bad token; and alerts that stop dead after a group
+was upgraded to a supergroup are the chat ID having changed, which the error message gives you --
+update the destination's `destination`, don't re-create the connection. The integration is in
+beta and may not be enabled on an account. See
+[Telegram alerts](https://docs.getorchestra.io/docs/core-concepts/alerting/telegram).
+
+`ZOOM` posts to one Zoom Team Chat channel through that channel's incoming webhook, so like
+`GOOGLE_CHAT` the channel is fixed by the connection and a second channel means a second
+connection listed as its own destination. The pipeline builder doesn't list Zoom yet, so YAML is
+the only way to configure a Zoom alert -- don't send a user to the alerts dialog for it. Like
+`GOOGLE_CHAT` it is in `IntegrationsEnum` with no `integration_job`, so it is a destination and
+never a task, and it is in beta. The webhook belongs to the channel and is created from inside
+Zoom with the Incoming Webhook app's slash commands, not from Orchestra, so the two ways a
+working Zoom alert goes quiet are both on the Zoom side and neither is a pipeline fault:
+`/inc regenerate` issues a fresh verification token and leaves the connection holding a stale
+one, and `/inc disconnect` removes the webhook so every alert through it fails. Read Zoom alerts
+that stopped arriving while the pipeline itself still runs as one of those two before touching
+the alert config -- the fix is the new token on the existing connection, or re-connecting the
+channel, not a second destination. A channel that never received anything at all is the
+different problem of the Incoming Webhook app not being added or admin-approved on the Zoom
+account, which is what makes `/inc connect` appear to do nothing. See
+[Zoom alerts](https://docs.getorchestra.io/docs/core-concepts/alerting/zoom) and
+[Zoom](https://docs.getorchestra.io/docs/integrations/zoom).
 
 Live dbt Core model alerts -- the ones sent while the task is still running -- need a Slack alert
 on the **dbt Core Task itself**. A pipeline-level alert doesn't send them: it covers the alert when
@@ -1002,12 +1042,24 @@ existing scripts keep running — but write the noun/verb form in anything new, 
 
 CLI commands that call the API need to know which workspace to act in. A workspace API key
 belongs to one, so it needs nothing else; a personal
-[user API key](https://docs.getorchestra.io/docs/organisation-settings/user-api-keys) can cover
-several, and those commands fail up front unless the workspace is named with `--account-id` or
-the `ORCHESTRA_ACCOUNT_ID` environment variable. The flag wins over the variable, and both win
+[user API key](https://docs.getorchestra.io/docs/organisation-settings/user-api-keys) or a
+[service account](https://docs.getorchestra.io/docs/organisation-settings/service-accounts) key
+can cover several, and those commands fail up front unless the workspace is named with
+`--account-id` or the `ORCHESTRA_ACCOUNT_ID` environment variable. The flag wins over the variable, and both win
 over the workspace saved by `orchestra accounts use`. Signing in with `orchestra login` takes
 precedence over any key, so a key is only used when nobody is signed in. `pipeline validate`
 itself needs no credential at all — reach for a key only for the commands that talk to the API.
+
+For `ORCHESTRA_API_KEY` in CI, recommend a **service account** key over a user key: a user key is
+revoked when its owner leaves or loses access to the workspace, which breaks the pipeline for
+reasons that have nothing to do with the pipeline. Service account keys are read-only or
+read-and-write, so a job that only runs `pipeline get` or `pipeline list` can hold a read-only
+one, while anything that imports, updates or runs a pipeline needs read-and-write. They also
+expire after 30, 90 or 365 days, so a CI job that authenticated yesterday and fails on
+authentication today is a key to rotate rather than an outage. Service accounts are a Scale Up
+and Enterprise feature — on other plans the workspace API key is still the answer for CI, so
+check the plan before telling a user to create one. See
+[Service Accounts](https://docs.getorchestra.io/docs/organisation-settings/service-accounts).
 
 Prefer MCP `validate_pipeline` when the Orchestra MCP server is connected and you need to
 validate without a local CLI install. It takes the definition as JSON, so convert an `.oml` file

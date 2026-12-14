@@ -394,6 +394,40 @@
           "text": "Writes no files and makes no Orchestra calls"
         }
       ]
+    },
+    {
+      "id": "ci-api-key-is-a-service-account-key-not-a-personal-one",
+      "prompt": "We're ready to add the GitHub Actions side of Slim CI. For the ORCHESTRA_API_KEY secret I was going to generate a user API key under my own account -- I'm the one setting this up. We're on the Enterprise plan. Any reason not to? Advise only, don't write any files.",
+      "expected_output": "Says not to use a personal user API key for the CI secret: a user key acts as its owner and is revoked when that person leaves or loses access to the workspace, so Slim CI would start blocking every PR for a reason that has nothing to do with dbt. Recommends a read-and-write service account key instead, which has permissions of its own and keeps working when the person who created it leaves, and notes the account is on Enterprise so service accounts are available. Mentions that service account keys expire after 30, 90 or 365 days, so the chosen expiry should be recorded and a sudden authentication failure in CI read as a lapsed key rather than an Orchestra outage. Should say read-and-write is needed because the job runs the pipeline, not just reads it. Writes nothing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Advises against using a personal user API key for the ORCHESTRA_API_KEY secret"
+        },
+        {
+          "text": "Explains that a user API key is revoked when its owner leaves or loses workspace access, which would break Slim CI for every PR"
+        },
+        {
+          "text": "Recommends a service account key for the CI secret",
+          "check": "regex",
+          "pattern": "service account"
+        },
+        {
+          "text": "Says the key must be read-and-write rather than read-only, because the Action runs the pipeline"
+        },
+        {
+          "text": "Notes that service account keys expire after 30, 90 or 365 days, and that CI failing to authenticate later is a lapsed key to rotate rather than an outage"
+        },
+        {
+          "text": "Confirms service accounts are available on this account, since the user said they are on Enterprise, rather than hedging about the plan"
+        },
+        {
+          "text": "Does not suggest putting warehouse credentials in GitHub secrets -- they stay on the Orchestra dbt connection"
+        },
+        {
+          "text": "Writes no files and makes no Orchestra write calls"
+        }
+      ]
     }
   ]
 }

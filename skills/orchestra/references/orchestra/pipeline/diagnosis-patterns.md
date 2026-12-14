@@ -394,6 +394,16 @@ credential expiry) or destination side (warehouse permissions, schema drift).
   never succeeded, treat it as setup rather than a credential that has gone stale
   ([Azure Container Apps](https://docs.getorchestra.io/docs/integrations/azure_container_apps),
   [Run Job](https://docs.getorchestra.io/docs/integrations/azure_container_apps/aca_run_job))
+- Overrides landed on the wrong container — `image` and `environment_variables` apply to the
+  Job's **first container only**, and there is no `container_name` parameter to aim them
+  somewhere else (`ACARunJobParametersModel` is `resource_group_name`, `job_name`, `image`,
+  `environment_variables`, `subscription_id`). On a multi-container Job, a sidecar reading a
+  variable the task set will not see it. Everything else — command, arguments, CPU, memory
+  — comes from the Job's own definition, so a task that needs a different command needs the
+  Job changed in Azure, not a parameter. The overrides that do apply beat both the Job's own
+  environment variables and the credential's secrets, which is the one to check when a value
+  the task passed is not what the container reads
+  ([Run Job](https://docs.getorchestra.io/docs/integrations/azure_container_apps/aca_run_job))
 
 ### Functions — AZURE_FUNCTIONS_RUN_FUNCTION
 - Task fails on timeout with nothing logged from the function — with `enable_polling` on,
