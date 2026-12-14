@@ -1,6 +1,6 @@
 ---
 name: dagster-alerts-to-orchestra
-description: "Use this skill when a Dagster project sends notifications: @run_failure_sensor, @run_status_sensor, make_email_on_run_failure_sensor, make_slack_on_run_failure_sensor, PagerDuty/Teams/Datadog resources used in hooks or sensors, or @failure_hook/@success_hook. Covers all seven Orchestra alert destination types: SLACK, EMAIL, PAGER_DUTY, MICROSOFT_TEAMS, GOOGLE_CHAT, WEBHOOK, and DATADOG. Read alongside slack-dagster-to-orchestra for complete notification coverage."
+description: "Use this skill when a Dagster project sends notifications: @run_failure_sensor, @run_status_sensor, make_email_on_run_failure_sensor, make_slack_on_run_failure_sensor, PagerDuty/Teams/Datadog resources used in hooks or sensors, or @failure_hook/@success_hook. Covers all nine Orchestra alert destination types: SLACK, EMAIL, PAGER_DUTY, MICROSOFT_TEAMS, GOOGLE_CHAT, WEBHOOK, DATADOG, TELEGRAM, and ZOOM. Read alongside slack-dagster-to-orchestra for complete notification coverage."
 ---
 
 # Dagster Alerts -> Orchestra Alerts (All Destinations)
@@ -21,7 +21,7 @@ alerts:
     destinations:                 # required, at least one
       - integration: SLACK        # NotificationTypesEnum
         destination: '#channel'   # required for SLACK and EMAIL
-        connection_id: null       # required for PAGER_DUTY, TEAMS, GOOGLE_CHAT, WEBHOOK, DATADOG
+        connection_id: null       # required for PAGER_DUTY, TEAMS, GOOGLE_CHAT, WEBHOOK, DATADOG, TELEGRAM, ZOOM
         parameters: null          # optional — DATADOG priority, WEBHOOK body
     custom_message: null          # optional string, max 200 chars
 ```
@@ -85,6 +85,30 @@ destinations:
     connection_id: google_chat_alerts_12345   # Orchestra Google Chat connection - required
     # destination not used - the connection's incoming webhook fixes the space
 ```
+
+### TELEGRAM
+```yaml
+destinations:
+  - integration: TELEGRAM
+    connection_id: telegram_bot_12345      # connection holding the bot token - required
+    destination: '@my_alerts_channel'      # the chat to post in - also required
+```
+The only destination type that needs **both** fields. One connection is one bot and a bot posts
+to any number of chats, so several chats means several destinations sharing one `connection_id`
+- the opposite of the Google Chat rule. A private chat, group or supergroup is addressed by its
+numeric ID, which for supergroups and channels starts with `-100` and must be quoted or YAML
+reads it as a number. In beta, so it may not be enabled on the account.
+
+### ZOOM
+```yaml
+destinations:
+  - integration: ZOOM
+    connection_id: zoom_data_alerts_12345  # Orchestra Zoom connection - required
+    # destination not used - the connection's incoming webhook fixes the channel
+```
+Like Google Chat, the channel is fixed by the connection, so a second channel is a second
+connection. The pipeline builder does not list Zoom yet, so YAML is the only way to configure a
+Zoom alert - do not send the user to the alerts dialog for it. In beta.
 
 ---
 
@@ -204,7 +228,7 @@ alerts:
 - **op-scoped `@failure_hook`/`@success_hook` -> task-level alert**.
 - **`make_*_on_run_failure_sensor` factories -> alerts block** with the matching destination.
 - **`connection_id` format** — full name with 5-digit suffix (e.g. `pagerduty_prod_12345`).
-- **SLACK/EMAIL require `destination`**; **PAGER_DUTY/TEAMS/GOOGLE_CHAT/WEBHOOK/DATADOG require `connection_id`**.
+- **SLACK/EMAIL require `destination`**; **PAGER_DUTY/TEAMS/GOOGLE_CHAT/WEBHOOK/DATADOG/ZOOM require `connection_id`**; **TELEGRAM requires both**.
 - **One Google Chat connection per space** — a Google Chat connection posts through one space's incoming webhook, so a sensor that notified several spaces becomes several `GOOGLE_CHAT` destinations, one connection each.
 - **`custom_message` max 200 chars**.
 - **Freshness/SLA sensors** — `build_sensor_for_freshness_checks` / `FreshnessPolicy` have no direct alert mapping; use external monitoring or model as an Orchestra test/sensor.

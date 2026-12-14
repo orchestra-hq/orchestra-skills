@@ -1,6 +1,6 @@
 ---
 name: airflow-alerts-to-orchestra
-description: "Use this skill when an Airflow DAG uses on_failure_callback, on_success_callback, on_retry_callback, sla_miss_callback, EmailOperator, PagerDutyEventsHook, or any notification/alerting pattern. Covers all seven Orchestra alert destination types: SLACK, EMAIL, PAGER_DUTY, MICROSOFT_TEAMS, GOOGLE_CHAT, WEBHOOK, and DATADOG. Read this skill alongside slack-airflow-to-orchestra for complete notification coverage."
+description: "Use this skill when an Airflow DAG uses on_failure_callback, on_success_callback, on_retry_callback, sla_miss_callback, EmailOperator, PagerDutyEventsHook, or any notification/alerting pattern. Covers all nine Orchestra alert destination types: SLACK, EMAIL, PAGER_DUTY, MICROSOFT_TEAMS, GOOGLE_CHAT, WEBHOOK, DATADOG, TELEGRAM, and ZOOM. Read this skill alongside slack-airflow-to-orchestra for complete notification coverage."
 ---
 
 # Airflow Alerts → Orchestra Alerts (All Destinations)
@@ -21,7 +21,7 @@ alerts:
     destinations:                 # required, at least one
       - integration: SLACK        # NotificationTypesEnum — see table below
         destination: '#channel'   # required for SLACK and EMAIL
-        connection_id: null       # required for PAGER_DUTY, TEAMS, GOOGLE_CHAT, WEBHOOK, DATADOG
+        connection_id: null       # required for PAGER_DUTY, TEAMS, GOOGLE_CHAT, WEBHOOK, DATADOG, TELEGRAM, ZOOM
         parameters: null          # optional — DATADOG priority, WEBHOOK body
     custom_message: null          # optional string, max 200 chars
 ```
@@ -89,6 +89,30 @@ destinations:
     connection_id: google_chat_alerts_12345   # Orchestra Google Chat connection - required
     # destination not used - the connection's incoming webhook fixes the space
 ```
+
+### TELEGRAM
+```yaml
+destinations:
+  - integration: TELEGRAM
+    connection_id: telegram_bot_12345      # connection holding the bot token - required
+    destination: '@my_alerts_channel'      # the chat to post in - also required
+```
+The only destination type that needs **both** fields. One connection is one bot and a bot posts
+to any number of chats, so several chats means several destinations sharing one `connection_id`
+- the opposite of the Google Chat rule. A private chat, group or supergroup is addressed by its
+numeric ID, which for supergroups and channels starts with `-100` and must be quoted or YAML
+reads it as a number. In beta, so it may not be enabled on the account.
+
+### ZOOM
+```yaml
+destinations:
+  - integration: ZOOM
+    connection_id: zoom_data_alerts_12345  # Orchestra Zoom connection - required
+    # destination not used - the connection's incoming webhook fixes the channel
+```
+Like Google Chat, the channel is fixed by the connection, so a second channel is a second
+connection. The pipeline builder does not list Zoom yet, so YAML is the only way to configure a
+Zoom alert - do not send the user to the alerts dialog for it. In beta.
 
 ---
 
@@ -265,7 +289,7 @@ Use task-level when you need different alert routing per task (e.g. page on-call
 - **`on_retry_callback`** — closest is `WARNING` status, but Orchestra's WARNING fires on quality test warnings, not on task retries. No direct equivalent for retry-specific notifications.
 - **`connection_id` format** — must be the full Orchestra connection name including 5-digit suffix (e.g. `pagerduty_prod_12345`), not just the connection type.
 - **SLACK requires `destination`** — omitting the channel name will fail schema validation.
-- **PAGER_DUTY/TEAMS/GOOGLE_CHAT/WEBHOOK/DATADOG require `connection_id`** — `destination` is not used for these types.
+- **PAGER_DUTY/TEAMS/GOOGLE_CHAT/WEBHOOK/DATADOG/ZOOM require `connection_id`** — `destination` is not used for these types. **TELEGRAM requires both** `connection_id` and `destination`.
 - **One Google Chat connection per space** — a Google Chat connection posts through one space's incoming webhook, so an Airflow callback that notified several spaces becomes several `GOOGLE_CHAT` destinations, one connection each.
 - **`custom_message` max 200 chars** — longer messages are truncated or rejected.
 - **Alert names must be unique** — within their scope (pipeline-level or per-task). Two pipeline-level alerts cannot share a name.

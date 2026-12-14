@@ -45,9 +45,9 @@ In Orchestra these map to:
 
 | Field | Value / notes |
 |---|---|
-| `integration` | `SLACK`, `EMAIL`, `PAGER_DUTY`, `WEBHOOK`, `MICROSOFT_TEAMS`, `GOOGLE_CHAT`, `DATADOG` |
+| `integration` | `SLACK`, `EMAIL`, `PAGER_DUTY`, `WEBHOOK`, `MICROSOFT_TEAMS`, `GOOGLE_CHAT`, `DATADOG`, `TELEGRAM`, `ZOOM` |
 | `destination` | Channel name (e.g. `#data-alerts`) — **required for Slack** |
-| `connection_id` | Required for PagerDuty, Teams, Google Chat, Webhook, Datadog |
+| `connection_id` | Required for PagerDuty, Teams, Google Chat, Webhook, Datadog, Zoom and Telegram (Telegram is the one type needing `connection_id` **and** `destination`) |
 
 ```yaml
 version: v1

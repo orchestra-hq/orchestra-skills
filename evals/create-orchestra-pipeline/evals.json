@@ -1567,6 +1567,125 @@
           "text": "Does not suggest exposing the GitLab server to the internet as the only option, and does not invent a pipeline-level or task-level hybrid_only field -- it is a connection setting"
         }
       ]
+    },
+    {
+      "id": "metabase-refresh-dashboard-is-a-check-not-an-extract",
+      "prompt": "After our nightly dbt build finishes, refresh our Metabase 'Exec Summary' dashboard — it's at /dashboard/42-exec-summary — so the exec team sees fresh numbers at 8am. Also refresh the standalone revenue question at /question/34-revenue. Metabase connection is metabase_analytics_12345. Add them to pipeline.yml, don't deploy.",
+      "expected_output": "A METABASE / METABASE_REFRESH_DASHBOARD task with dashboard_id: 42 and a METABASE / METABASE_REFRESH_QUESTION task with question_id: 34, both depending on the dbt task. Both IDs are the integer at the start of the last URL segment, not the whole slug. Explains that Metabase questions query the warehouse live, so the task re-runs every question on the dashboard rather than refreshing an extract: it fails if any question no longer runs, which makes it a useful post-dbt check, but query-builder questions are re-run without the dashboard's filters, so a filtered panel is verified without its cached result being refreshed unless the API key's group has curate access on Pro/Enterprise and the cache is cleared first. Should mention the 4-minute per-question and 15-minute per-dashboard limits.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the METABASE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "METABASE"
+        },
+        {
+          "text": "Uses the METABASE_REFRESH_DASHBOARD job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "METABASE_REFRESH_DASHBOARD"
+        },
+        {
+          "text": "dashboard_id is the integer 42 from the dashboard URL, not the slug 'exec-summary' or '42-exec-summary'",
+          "check": "some_task",
+          "field": "parameters.dashboard_id",
+          "equals": 42
+        },
+        {
+          "text": "Uses the METABASE_REFRESH_QUESTION job for the standalone question",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "METABASE_REFRESH_QUESTION"
+        },
+        {
+          "text": "question_id is the integer 34 from the question URL",
+          "check": "some_task",
+          "field": "parameters.question_id",
+          "equals": 34
+        },
+        {
+          "text": "Explains that Metabase questions query the warehouse live, so the task re-runs the questions and bypasses the cache rather than refreshing an extract"
+        },
+        {
+          "text": "Notes the dashboard task fails if any question on it no longer runs, which is what makes it a usable check after a dbt build"
+        },
+        {
+          "text": "Warns that query-builder questions are re-run without the dashboard's filters, so a filtered panel's cached result is not refreshed even though the question is still checked"
+        },
+        {
+          "text": "Mentions the time limits — 4 minutes per question and 15 minutes for the whole dashboard — rather than treating the task as unbounded"
+        },
+        {
+          "text": "Does not invent a parameter for the dashboard slug, a filter value, a collection, or a cache setting: the only parameter is the numeric ID"
+        }
+      ]
+    },
+    {
+      "id": "agile-data-engine-dag-parameters-are-a-mapping",
+      "prompt": "Add a task to pipeline.yml that runs our Agile Data Engine workflow `dw_daily_load`, but only the `load_sales` and `load_customers` loads, skipping preconditions. The ADE connection is ade_prod_77410. Then have a Snowflake query task read the results afterwards. Don't deploy it.",
+      "expected_output": "An AGILE_DATA_ENGINE / AGILE_DATA_ENGINE_RUN_WORKFLOW task with dag_id: dw_daily_load and dag_parameters written as a nested YAML mapping (loads: [load_sales, load_customers], skip_preconditions: true) rather than a quoted JSON string — unlike the Attio, HTTP and GitLab JSON parameters, dag_parameters is an object in the schema, like AWS Batch's parameters. The Snowflake task depends on it, which is safe because this job polls the ADE run to completion. Should say the workflow must be enabled in ADE, since ADE does not schedule a run for a paused workflow and the task then polls until it times out.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the AGILE_DATA_ENGINE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "AGILE_DATA_ENGINE"
+        },
+        {
+          "text": "Uses the AGILE_DATA_ENGINE_RUN_WORKFLOW job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "AGILE_DATA_ENGINE_RUN_WORKFLOW"
+        },
+        {
+          "text": "dag_id is the workflow name as shown in ADE Workflow Orchestration",
+          "check": "some_task",
+          "field": "parameters.dag_id",
+          "equals": "dw_daily_load"
+        },
+        {
+          "text": "dag_parameters is a YAML mapping, not a quoted JSON string — it is an object in the schema, unlike the HTTP, GitLab and Attio JSON parameters",
+          "check": "some_task",
+          "field": "parameters.dag_parameters.skip_preconditions",
+          "equals": true
+        },
+        {
+          "text": "The named loads are passed through under dag_parameters.loads",
+          "check": "regex",
+          "pattern": "load_sales[\\s\\S]*load_customers"
+        },
+        {
+          "text": "The Snowflake task depends on the ADE task, which is sound because this job polls the ADE run to completion rather than returning on trigger"
+        },
+        {
+          "text": "Says the workflow has to be enabled in ADE — a paused workflow is never scheduled, so the task polls a run that never starts until it times out"
+        },
+        {
+          "text": "Does not promise ADE run logs in Orchestra, or suggest cancelling the Orchestra task to stop the ADE workflow — ADE's API supports neither"
+        }
+      ]
     }
   ]
 }

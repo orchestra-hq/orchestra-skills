@@ -56,6 +56,22 @@
         { "text": "google_chat_data_alerts_12345 is carried over as the GOOGLE_CHAT connection_id", "check": "regex", "pattern": "google_chat_data_alerts_12345" },
         { "text": "The GOOGLE_CHAT destination sets no destination field — the space comes from the connection's incoming webhook, not from a channel name" }
       ]
+    },
+    {
+      "id": "zoom-and-telegram-flow-failure-hook",
+      "prompt": "Convert this Prefect on_failure hook to Orchestra pipeline-level alerts (see files/zoom_telegram_flow_hook.py). The Orchestra connections are telegram_data_team_12345, zoom_finance_12345 and zoom_oncall_67890. Write the pipeline YAML to pipeline.yml in the current directory \u2014 no live posting, no deploy.",
+      "expected_output": "A pipeline-level alerts: entry firing on FAILED with one TELEGRAM destination carrying both connection_id telegram_data_team_12345 and destination '@nightly_alerts', plus two ZOOM destinations naming zoom_finance_12345 and zoom_oncall_67890 with no destination field \u2014 a Zoom connection posts to the one channel its incoming webhook belongs to, so two channels means two connections.",
+      "files": ["zoom_telegram_flow_hook.py"],
+      "assertions_ref": ["alerts"],
+      "assertions": [
+        { "text": "An alert fires on FAILED", "check": "alerts_status", "status": "FAILED" },
+        { "text": "The TELEGRAM destination names the bot connection with connection_id", "check": "alert_destination_requires", "integration": "TELEGRAM", "field": "connection_id" },
+        { "text": "The TELEGRAM destination also carries destination holding the chat \u2014 the one destination type needing both fields", "check": "alert_destination_requires", "integration": "TELEGRAM", "field": "destination" },
+        { "text": "The ZOOM destination sets connection_id \u2014 ZOOM is connection-addressed, like GOOGLE_CHAT", "check": "alert_destination_requires", "integration": "ZOOM", "field": "connection_id" },
+        { "text": "The two Zoom channels become two ZOOM destinations, one connection each", "check": "regex", "pattern": "zoom_finance_12345[\\s\\S]*zoom_oncall_67890" },
+        { "text": "No ZOOM destination is given a destination value such as a channel name" },
+        { "text": "The hook's notifications are not converted into tasks: TELEGRAM and ZOOM are alert destinations with no integration_job" }
+      ]
     }
   ]
 }
