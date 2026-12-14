@@ -57,6 +57,24 @@
         { "text": "The two spaces are modelled as two separate GOOGLE_CHAT destinations rather than one destination covering both, since a Google Chat connection posts through a single space's incoming webhook" },
         { "text": "The GOOGLE_CHAT destination sets no destination field — the space comes from the connection's incoming webhook, not from a channel name" }
       ]
+    },
+    {
+      "id": "telegram-and-zoom-callback-destinations",
+      "prompt": "Convert this Airflow failure callback to Orchestra pipeline-level alerts (see files/telegram_zoom_callback.py). It posts to a Telegram bot's two chats and to two Zoom Team Chat channels; the Orchestra connections are telegram_data_team_12345, zoom_finance_12345 and zoom_oncall_67890. Write the pipeline YAML to pipeline.yml in the current directory \u2014 no live posting, no deploy.",
+      "expected_output": "A pipeline-level alerts: entry firing on FAILED with four destinations \u2014 two TELEGRAM destinations sharing connection_id telegram_data_team_12345 and differing only in destination ('@nightly_alerts' and the quoted supergroup ID \"-1001234567890\"), and two ZOOM destinations naming zoom_finance_12345 and zoom_oncall_67890 with no destination field. TELEGRAM is the one destination type taking both fields; a Zoom connection is fixed to one channel's incoming webhook, so two channels are two connections.",
+      "files": ["telegram_zoom_callback.py"],
+      "assertions_ref": ["alerts"],
+      "assertions": [
+        { "text": "An alert fires on FAILED", "check": "alerts_status", "status": "FAILED" },
+        { "text": "The TELEGRAM destination names the bot connection with connection_id", "check": "alert_destination_requires", "integration": "TELEGRAM", "field": "connection_id" },
+        { "text": "The TELEGRAM destination also carries destination \u2014 it is the one type needing both fields, because one bot posts to many chats", "check": "alert_destination_requires", "integration": "TELEGRAM", "field": "destination" },
+        { "text": "The ZOOM destination sets connection_id \u2014 ZOOM is connection-addressed, like GOOGLE_CHAT", "check": "alert_destination_requires", "integration": "ZOOM", "field": "connection_id" },
+        { "text": "Both Telegram chats reuse the one bot connection rather than inventing a second Telegram connection", "check": "regex", "pattern": "telegram_data_team_12345[\\s\\S]*telegram_data_team_12345" },
+        { "text": "The supergroup chat ID is quoted so YAML does not read it as a negative number", "check": "regex", "pattern": "['\"]-1001234567890['\"]" },
+        { "text": "The two Zoom channels become two ZOOM destinations, one connection each", "check": "regex", "pattern": "zoom_finance_12345[\\s\\S]*zoom_oncall_67890" },
+        { "text": "No ZOOM destination is given a destination value such as a channel name \u2014 the channel comes from the connection's incoming webhook" },
+        { "text": "The notifications are not converted into tasks: TELEGRAM and ZOOM are alert destinations with no integration_job" }
+      ]
     }
   ]
 }

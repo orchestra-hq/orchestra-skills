@@ -132,6 +132,9 @@ pipeline:
 | ATTIO | ATTIO_QUERY_RECORDS | `object_slug`; optional `record_id`, `filter`, `sorts` (JSON strings), `max_records` (1-1000, default 500), `set_outputs` (default true) |
 | ATTIO | ATTIO_UPSERT_RECORD | `object_slug`, `values` (JSON string); `matching_attribute` **or** `record_id` |
 | SPOTFIRE | SPOTFIRE_TRIGGER_AUTOMATION_JOB | `job_path` (library path) **or** `job_id` (library GUID) — exactly one; both are optional in the schema |
+| METABASE | METABASE_REFRESH_DASHBOARD | `dashboard_id` (integer, from the dashboard URL) |
+| METABASE | METABASE_REFRESH_QUESTION | `question_id` (integer, from the question URL) |
+| AGILE_DATA_ENGINE | AGILE_DATA_ENGINE_RUN_WORKFLOW | `dag_id` (the workflow name); optional `dag_parameters` (a **mapping**, not a JSON string) |
 
 ### TRIGGER_PIPELINE needs a published target
 
@@ -188,8 +191,10 @@ YAML block is the wrong type and the schema rejects it; this is an easy one to g
 porting a dict straight out of Airflow or Dagster, where it really is a mapping.
 
 AWS Batch is the exception: `parameters` and `container_overrides` on `AWS_BATCH_SUBMIT_JOB`
-really are YAML mappings, not quoted strings. Check the schema for the specific parameter
-rather than applying either habit across the board.
+really are YAML mappings, not quoted strings. `dag_parameters` on
+`AGILE_DATA_ENGINE_RUN_WORKFLOW` is the same -- an object in the schema, so write it as a nested
+block. Check the schema for the specific parameter rather than applying either habit across the
+board.
 
 `AWS_BATCH_SUBMIT_JOB` submits one job to a queue and waits for it. Single-container jobs on
 EC2 or Fargate only — array jobs and multi-node parallel jobs aren't supported. A
@@ -278,6 +283,40 @@ Automation Services call, so it passes while the client still lacks **Read** and
 the library folder holding the job (and **Write** on any folder the job saves back to). See
 [Spotfire](https://docs.getorchestra.io/docs/integrations/spotfire) and
 [Trigger Automation Services Job](https://docs.getorchestra.io/docs/integrations/spotfire/spotfire_trigger_automation_job).
+
+Metabase has no extract to refresh -- its questions query the warehouse live -- so both jobs are
+re-runs that bypass the cache, and their real value is as a **check** that the content still runs.
+`METABASE_REFRESH_DASHBOARD` re-runs every question on the dashboard and **fails if any one of
+them fails**, naming the broken questions in the task message, which makes it a usable
+post-transformation canary for a renamed or dropped column. Two limits shape where it belongs in a
+pipeline: each question has 4 minutes and the whole dashboard 15, and query-builder questions are
+re-run **without** the dashboard's filters because Metabase's API can't apply them outside the
+dashboard, so a question narrowed by a filter default is verified but its cached result is not
+refreshed. The task clears the dashboard cache first -- which does cover those questions -- only on
+Pro and Enterprise, and only when the API key's group has **curate** access to the collection;
+with **view** access it still re-runs everything, so a missing permission shows up as a stale
+panel rather than a failure. Text, heading and link cards are skipped, and a dashboard with no
+questions ends in a **warning**. `METABASE_REFRESH_QUESTION` is the same thing for one saved
+question (4 minutes), and takes a model's ID at `/model/` just as happily as a question's. Both
+IDs are the integer at the start of the last URL segment -- `12` in `/dashboard/12-sales`. See
+[Metabase](https://docs.getorchestra.io/docs/integrations/metabase),
+[Refresh Dashboard](https://docs.getorchestra.io/docs/integrations/metabase/metabase_refresh_dashboard)
+and [Refresh Question](https://docs.getorchestra.io/docs/integrations/metabase/metabase_refresh_question).
+
+`AGILE_DATA_ENGINE_RUN_WORKFLOW` triggers an ADE workflow and polls it to completion, so unlike
+Spotfire it is a real wait. `dag_id` is the workflow **name** as shown in ADE Workflow
+Orchestration, and `dag_parameters` is an optional mapping of ADE's own run parameters (`load`,
+`loads`, `package`, `packages`, `skip_preconditions`, `on_error_pause_dag`, `trigger_workflows`)
+for running part of a workflow. The workflow has to be **enabled** in ADE: ADE does not schedule a
+run for a paused workflow, so the task polls a run that never starts until it times out, and a run
+ADE reports as `NOT_SCHEDULED` fails the task outright -- check that first when an ADE task hangs.
+Two gaps are worth saying out loud rather than treating as faults: ADE's API returns no run logs,
+so the only place to see why a run failed is ADE Workflow Orchestration, and it cannot stop a run,
+so cancelling the Orchestra task leaves the ADE workflow running (a long load has to be aborted in
+the target database). A connection is scoped to one Runtime environment because its External API
+key is, so `dev` and `prod` are two connections, and Design environments can't run workflows at
+all. See [Agile Data Engine](https://docs.getorchestra.io/docs/integrations/agile_data_engine) and
+[Run Workflow](https://docs.getorchestra.io/docs/integrations/agile_data_engine/agile_data_engine_run_workflow).
 
 `GITLAB_RUN_PIPELINE` starts a **new** GitLab CI/CD pipeline on `ref` each time the task runs and
 polls it to completion, so it is a trigger, not a "make sure this pipeline has run" check. Its two

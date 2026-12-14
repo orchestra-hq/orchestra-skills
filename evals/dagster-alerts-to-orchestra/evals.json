@@ -54,6 +54,22 @@
         { "text": "google_chat_data_alerts_12345 is carried over as the GOOGLE_CHAT connection_id", "check": "regex", "pattern": "google_chat_data_alerts_12345" },
         { "text": "The GOOGLE_CHAT destination sets no destination field — the space comes from the connection's incoming webhook, not from a channel name" }
       ]
+    },
+    {
+      "id": "telegram-and-zoom-run-failure-sensor",
+      "prompt": "Convert this Dagster run-failure sensor to Orchestra pipeline-level alerts (see files/telegram_zoom_run_failure_sensor.py). The Orchestra connections are telegram_data_team_12345 and zoom_oncall_67890. Write the pipeline YAML to pipeline.yml in the current directory \u2014 no live posting, no deploy.",
+      "expected_output": "A pipeline-level alerts: entry firing on FAILED with one TELEGRAM destination carrying both connection_id telegram_data_team_12345 and destination \"-1009876543210\" (quoted, so YAML does not read the supergroup ID as a negative number), plus one ZOOM destination naming connection_id zoom_oncall_67890 with no destination field.",
+      "files": ["telegram_zoom_run_failure_sensor.py"],
+      "assertions_ref": ["alerts"],
+      "assertions": [
+        { "text": "An alert fires on FAILED", "check": "alerts_status", "status": "FAILED" },
+        { "text": "The TELEGRAM destination names the bot connection with connection_id", "check": "alert_destination_requires", "integration": "TELEGRAM", "field": "connection_id" },
+        { "text": "The TELEGRAM destination also carries destination holding the chat \u2014 the one destination type needing both fields", "check": "alert_destination_requires", "integration": "TELEGRAM", "field": "destination" },
+        { "text": "The ZOOM destination sets connection_id \u2014 ZOOM is connection-addressed, like GOOGLE_CHAT", "check": "alert_destination_requires", "integration": "ZOOM", "field": "connection_id" },
+        { "text": "The supergroup chat ID is quoted so YAML does not read it as a negative number", "check": "regex", "pattern": "['\"]-1009876543210['\"]" },
+        { "text": "No ZOOM destination is given a destination value \u2014 the channel comes from the connection's incoming webhook" },
+        { "text": "The sensor's notifications are not converted into tasks: TELEGRAM and ZOOM are alert destinations with no integration_job" }
+      ]
     }
   ]
 }
