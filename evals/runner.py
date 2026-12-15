@@ -56,6 +56,15 @@ WITH_SKILL_PREAMBLE = (
     "----- BEGIN SKILL: {name} -----\n{body}\n----- END SKILL -----"
 )
 
+# Suites graded on the final answer (output_file transcript.txt) must not be steered
+# toward writing pipeline YAML.
+WITH_SKILL_PREAMBLE_PROSE = (
+    "You have been given a Skill below. Follow its instructions to complete the user's "
+    "task. The environment has no warehouse, git, or Orchestra access, so do not attempt "
+    "live calls; work from the files provided and give your answer as your final message.\n\n"
+    "----- BEGIN SKILL: {name} -----\n{body}\n----- END SKILL -----"
+)
+
 REFERENCE_BLOCK = "\n\n----- BEGIN REFERENCE: {path} -----\n{body}\n----- END REFERENCE -----"
 
 
@@ -134,7 +143,8 @@ def run_one(case: dict, config: str, run_dir: Path, suite_dir: Path,
         cmd += ["--model", model]
     if skill_text is not None:
         cmd += ["--append-system-prompt",
-                WITH_SKILL_PREAMBLE.format(name=case.get("_suite", ""), body=skill_text)]
+                (WITH_SKILL_PREAMBLE_PROSE if output_file == "transcript.txt" else WITH_SKILL_PREAMBLE)
+                .format(name=case.get("_suite", ""), body=skill_text)]
 
     print(f"  → {case['id']:<28} {config:<14} running…", flush=True)
     proc = subprocess.run(cmd, cwd=run_dir, capture_output=True, text=True)

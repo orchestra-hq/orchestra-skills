@@ -77,6 +77,7 @@ skills/
       orchestra-dbt-slim-ci-setup/      # dbt state-aware orchestration
       configure-dbt-source-freshness/
       configure-dbt-build-after/
+      optimise-dbt-project/             # dbt cost/performance audit (any warehouse)
       write-snowflake-dq-tests/         # data-quality testing
       write-bigquery-dq-tests/
       write-clickhouse-dq-tests/

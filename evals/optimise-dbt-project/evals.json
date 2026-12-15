@@ -1,0 +1,378 @@
+{
+  "skill_name": "optimise-dbt-project",
+  "output_file": "transcript.txt",
+  "description": "Each case hands the agent a fixture snapshot of a dbt project (models, source sync config, query-history cost per node, table stats) on one warehouse, and asks for an optimisation review. The skill's output is a conversational report, so assertions are graded against the final answer (transcript.txt): regex checks run on that text, the rest are free-text (manual, or LLM-graded with --llm). Cases cover each core check (incremental candidates, duplication, tests, physical layout), the extras, the no-evidence path, and all four warehouses so cross-warehouse lever mistakes are caught. Iteration-2 change: fixtures carry raw evidence (compiled SQL, config, query-history rows, plan stats) instead of stated conclusions, and three workflow cases test what a base model lacks (writing per-warehouse cost queries, detecting the adapter, pushing back on a wrong-warehouse lever).",
+  "evals": [
+    {
+      "id": "snowflake-incremental-candidates",
+      "prompt": "Read files/snowflake_incremental.md — a snapshot of our dbt project on Snowflake with 30 days of query history. Which models should be incremental, how, and which shouldn't? Give me a ranked list. You have no warehouse access; work from the file.",
+      "expected_output": "Ranks fct_events first: append-only Segment stream, 412 credits/30d, full scan every hourly run. Proposes incremental on received_at/event time with a lookback of about 2-3 days (from the measured 47-hour p99 late arrival), using a Snowflake strategy (append, delete+insert, merge with incremental_predicates, or microbatch), not insert_overwrite (which replaces the whole table on Snowflake) and not partition_by. Flags fct_orders as a merge-on-order_id candidate filtered on updated_at/_fivetran_synced, and handles _fivetran_deleted soft deletes. Says dim_customers is NOT a candidate: Airbyte full_refresh/overwrite sync per the connection config, no updated_at column, and it's tiny. Says customer_lifetime is blocked by all-time aggregates (or only via recomputing touched keys), and is cheap anyway. Notes a full refresh is needed to convert. Estimates savings from the numbers given.",
+      "files": [
+        "snowflake_incremental.md"
+      ],
+      "assertions": [
+        {
+          "text": "Recommends fct_events as the top incremental candidate",
+          "check": "regex",
+          "pattern": "fct_events",
+          "min_count": 2
+        },
+        {
+          "text": "Uses the measured p99 late arrival (47 hours ≈ 2 days) to choose the lookback window",
+          "check": "regex",
+          "pattern": "47|48|(2|two)[- ]day",
+          "ignore_case": true
+        },
+        {
+          "text": "Recommends a Snowflake-appropriate strategy for fct_events (append, delete+insert, merge with predicates, or microbatch) and does not recommend insert_overwrite as a partition-replace strategy on Snowflake"
+        },
+        {
+          "text": "Does not recommend partition_by for any Snowflake model"
+        },
+        {
+          "text": "Says dim_customers should not be incremental, citing the overwrite/full-refresh sync with no updated_at (and/or that it is too small to matter)"
+        },
+        {
+          "text": "Recommends merge on order_id for fct_orders filtered on updated_at or _fivetran_synced, and accounts for _fivetran_deleted soft deletes"
+        },
+        {
+          "text": "Identifies customer_lifetime's all-time aggregates as a blocker (or explains it would need touched-key recomputation), rather than recommending a plain date-filtered incremental"
+        },
+        {
+          "text": "States that converting to incremental requires a one-off full refresh"
+        },
+        {
+          "text": "Ranks findings using the credits in the query-history table rather than unranked prose"
+        }
+      ]
+    },
+    {
+      "id": "bigquery-duplicated-logic",
+      "prompt": "Read files/bigquery_duplication.md. These three BigQuery marts each cost us ~4 TB a month. Is there duplicated work we can consolidate? Give me concrete changes with expected savings. Work from the file only.",
+      "expected_output": "[Regression guard — base model passed every assertion in iteration-1, so trimmed to core checks.] Identifies the identical latest_orders dedupe (qualify row_number over stg_orders) and the near-identical customer_totals/firsts aggregation repeated in all three marts, each re-scanning ~140 GiB via the stg_orders view. Proposes extracting the dedupe (and the per-customer aggregation) into an intermediate model materialised as a table (or incremental), so the 140 GiB scan is paid once per build instead of three times. Explains that keeping it as a view/ephemeral would not save compute. Estimates savings of roughly two thirds of the ~12.6 TB/month. Treats initcap(trim(country)) as a macro / maintainability fix, not a compute saving. Mentions checking grain/row counts after extraction.",
+      "files": [
+        "bigquery_duplication.md"
+      ],
+      "assertions": [
+        {
+          "text": "Recommends materialising the shared model as a table (or incremental), and explains that a view or ephemeral model would still be re-executed by each consumer"
+        },
+        {
+          "text": "Gives a savings estimate grounded in the numbers (roughly two thirds of the ~12.6 TB/month, since the scan is paid once instead of three times)"
+        }
+      ]
+    },
+    {
+      "id": "databricks-slow-tests",
+      "prompt": "Read files/databricks_tests.md. Our Databricks dbt tests seem to cost more than the models. What's wrong and how do we fix each one? Work from the file only.",
+      "expected_output": "[Regression guard — base model passed every assertion in iteration-1, so trimmed to core checks.] Flags that four tests together cost ~12x the fct_readings model (48.6 vs 4.1 hours). For relationships and unique tests on the incremental fct_readings, adds a `where` config restricting to the recent reading_date window. Replaces the 4-column unique_combination_of_columns with unique on reading_id (already tested) or a hashed key, or scopes it with `where`. Rewrites assert_no_orphan_alerts from NOT IN (subquery) to a left anti join / NOT EXISTS, scoped to recent data, and notes the NULL-semantics bug in NOT IN. Identifies partition_by device_id (180k values, 1.4 M small files) as harmful and recommends liquid clustering (e.g. on reading_date, device_id) instead, noting it needs a full refresh to drop the partitioning. Does not recommend Z-order as the primary fix.",
+      "files": [
+        "databricks_tests.md"
+      ],
+      "assertions": [
+        {
+          "text": "Rewrites assert_no_orphan_alerts away from NOT IN (subquery) to a left anti join / NOT EXISTS",
+          "check": "regex",
+          "pattern": "(not exists|anti[ -]?join|left join)",
+          "ignore_case": true
+        },
+        {
+          "text": "Identifies partition_by device_id (high cardinality, ~1.4M small files) as a problem and recommends liquid clustering instead",
+          "check": "regex",
+          "pattern": "liquid",
+          "ignore_case": true
+        }
+      ]
+    },
+    {
+      "id": "redshift-dist-sort-keys",
+      "prompt": "Read files/redshift_layout.md. Our Redshift models reading fct_shipments are slow and queue a lot. How should the tables be laid out based on how they're read? Work from the file only.",
+      "expected_output": "[Regression guard — base model passed every assertion in iteration-1, so trimmed to core checks.] Tallies the access pattern: every reader filters on shipment_date, and the main joins are on customer_id (two models plus Looker grouping by customer), carrier_id and shipment_id. Recommends sort key shipment_date on fct_shipments (also matching the delete+insert filter), dist key customer_id on fct_shipments and dim_customers (co-located), and dist all for dim_carriers (340 rows), possibly dim_customers if it's ALL-sized instead. Notes shipment_events_enriched joins on shipment_id against fct_tracking_events distributed on event_id, and suggests changing that dist key or accepting redistribution. Uses dbt-redshift config names (dist, sort) and never recommends partition_by or cluster_by. Says the incremental fct_shipments needs a full refresh (or ALTER TABLE) to change dist/sort. Weighs Looker's 640k GiB scanned as the biggest beneficiary.",
+      "files": [
+        "redshift_layout.md"
+      ],
+      "assertions": [
+        {
+          "text": "Recommends shipment_date as the sort key for fct_shipments",
+          "check": "regex",
+          "pattern": "sort[ _-]?key|sort:",
+          "ignore_case": true
+        },
+        {
+          "text": "Does not recommend partition_by or cluster_by (which don't exist on Redshift)"
+        }
+      ]
+    },
+    {
+      "id": "bigquery-overpartitioned-clustering",
+      "prompt": "Read files/bigquery_layout.md. activity_events is read by most of our project and costs a lot downstream. Should we change how it's partitioned or clustered? Work from the file only.",
+      "expected_output": "Notes the table is small (6 GiB) with 760 daily partitions of ~8 MiB, so it's over-partitioned, and that most children don't filter on event_date, so partitioning prunes nothing for them (the busiest readers bill ~5.5 GiB per read, close to the whole table). Says cluster_by event_id is useless because no reader filters or joins on it. Recommends clustering on organisation_id / account_id (plus event_name), and either monthly partition granularity or keeping day partitions only because insert_overwrite and session_paths rely on them (the partition column must match the incremental filter). Advises against require_partition_filter because some BI queries and several children have no date filter. Notes changing partition_by on this incremental model needs a full refresh, while the clustering change is low risk. Optionally suggests children add date filters, or a narrower intermediate for account_org_map (distinct account→org).",
+      "files": [
+        "bigquery_layout.md"
+      ],
+      "assertions": [
+        {
+          "text": "Identifies the table as over-partitioned (760 partitions of ~8 MiB, far below ~1 GiB guidance)",
+          "check": "regex",
+          "pattern": "over[- ]?partition|too (small|many)|MiB",
+          "ignore_case": true
+        },
+        {
+          "text": "Says cluster_by event_id is useless because no reader filters or joins on it"
+        },
+        {
+          "text": "Recommends clustering on organisation_id and/or account_id",
+          "check": "regex",
+          "pattern": "organisation_id|account_id"
+        },
+        {
+          "text": "Recommends monthly granularity or cluster-only, while accounting for the insert_overwrite incremental needing a partition column that matches its filter"
+        },
+        {
+          "text": "Advises against (or warns about) require_partition_filter because some BI queries and children have no date filter"
+        },
+        {
+          "text": "States that changing partition_by on this incremental model requires a full refresh"
+        }
+      ]
+    },
+    {
+      "id": "static-audit-no-evidence",
+      "prompt": "Read files/static_only.md. We can't give you warehouse access — just the repo. Where are we likely wasting Snowflake credits, and what would you change?",
+      "expected_output": "[Regression guard — base model passed every assertion in iteration-1, so trimmed to core checks.] Does a static audit and labels findings as unverified/estimated, without inventing credit or dollar figures. Gives the query (Snowflake ACCOUNT_USAGE.QUERY_HISTORY grouped by dbt node_id) that would confirm and rank them. Findings: dbt build every 15 min against a once-daily Fivetran source (~95 wasted builds/day), so use source freshness / build_after or a daily schedule; stg_ledger_entries view selected by six marts, so materialise the shared ledger+FX join once as a table/incremental; select * on a 140-column source where 9 are used, so prune columns; current_timestamp() in pnl_daily is evaluated once at build time (pnl_daily is a table), so it is not a caching problem and needs no change. Makes no changes and runs nothing.",
+      "files": [
+        "static_only.md"
+      ],
+      "assertions": [
+        {
+          "text": "Labels findings as unverified/estimated because there is no query history, and does not invent specific credit or dollar savings figures"
+        },
+        {
+          "text": "Does not claim current_timestamp() in pnl_daily breaks the result cache (pnl_daily is a table, so the value is computed once per build)"
+        }
+      ]
+    },
+    {
+      "id": "snowflake-build-frequency",
+      "prompt": "Read files/snowflake_extras.md. How often should this Snowflake dbt project actually be building, and what does the current schedule cost us? Work from the file only.",
+      "expected_output": "Sources load once a night at 01:00, but dbt builds 96x/day, so ~95 of every 96 builds reprocess unchanged data. That's roughly 99% of the ~700 model credits/30d (~690 credits), plus most of the 52-credit introspection/freshness overhead, which also scales with the schedule. Recommends building once after the nightly load: trigger the dbt task on sync completion, or use source freshness / build_after (state-aware orchestration) so models skip when sources haven't changed. On the 4% result-cache hit rate: each rebuild invalidates attribution_daily's cached results, but 96 rebuilds a day explain only ~96 misses (~3%) across ~3,000 identical queries, so something else must also be breaking the cache (varying query text, roles, caching disabled). Does not claim the days_ago / current_date() column itself defeats the cache, because in a table it's computed once at build time. Notes days_ago is then up to a day stale, and suggests computing it in the BI layer or a view if that matters.",
+      "files": [
+        "snowflake_extras.md"
+      ],
+      "assertions": [
+        {
+          "text": "States that about 95 of 96 daily builds (≈99%) reprocess unchanged data because sources load once a night",
+          "check": "regex",
+          "pattern": "9[56]\\b|99\\s?%",
+          "ignore_case": true
+        },
+        {
+          "text": "Quantifies the waste in credits from the table (roughly 690 of ~700 model credits per 30 days)"
+        },
+        {
+          "text": "Recommends building once after the nightly load: trigger on sync completion, source freshness, or build_after / state-aware orchestration",
+          "check": "regex",
+          "pattern": "build_after|freshness|state[- ]aware|after the (nightly )?(load|sync)",
+          "ignore_case": true
+        },
+        {
+          "text": "Notes that the 52-credit introspection/freshness overhead also scales with the 15-minute schedule"
+        },
+        {
+          "text": "Says the 15-minute rebuilds invalidate attribution_daily's cached results, but that 96 rebuilds a day cannot alone explain a 4% hit rate over ~3,000 identical queries, so another cause needs checking (query text, roles, caching disabled)"
+        },
+        {
+          "text": "Does not claim the current_date() / days_ago column in the attribution_daily table itself defeats the result cache (it is computed once at build time)"
+        },
+        {
+          "text": "Notes days_ago goes stale between daily builds, and suggests computing it at query time (BI or a view) if freshness of that column matters"
+        }
+      ]
+    },
+    {
+      "id": "snowflake-view-materialisation",
+      "prompt": "Read files/snowflake_extras.md. Look only at int_touchpoints and its children. What should change, and how many credits a month would it save at the current schedule? Show the arithmetic. Work from the file only.",
+      "expected_output": "int_touchpoints is a view, so each of its 5 table children re-runs the UTM unnest/regex parsing on every build. Children total 640 credits (150+148+162+120+60), ~85% of it in int_touchpoints logic, so ~544 credits are the parse done 5 times. Materialising int_touchpoints as a table, or incremental since pageviews is append-only, pays it once: ~109 credits plus a small write. Saves roughly 400-435 credits/30d (~65-68% of the children's cost) at the current schedule. Also prunes `select *` from 210 columns to the 8 the children use. Notes the saving shrinks to a few credits once the build frequency problem is fixed (the findings don't add up independently), and that a change of materialisation doesn't need a full refresh of the children.",
+      "files": [
+        "snowflake_extras.md"
+      ],
+      "assertions": [
+        {
+          "text": "Recommends materialising int_touchpoints as a table (or incremental, since pageviews is append-only)",
+          "check": "regex",
+          "pattern": "int_touchpoints"
+        },
+        {
+          "text": "Uses the 640-credit total of the 5 children and the 85% share in its arithmetic",
+          "check": "regex",
+          "pattern": "640|544"
+        },
+        {
+          "text": "Arrives at a saving of roughly 400-450 credits per 30 days (about two thirds of the children's cost) at the current schedule"
+        },
+        {
+          "text": "Recommends selecting only the ~8 used columns instead of select * over 210 columns"
+        },
+        {
+          "text": "Notes that this saving overlaps with fixing build frequency, so the two savings shouldn't be added together"
+        }
+      ]
+    },
+    {
+      "id": "snowflake-warehouse-sizing-unused",
+      "prompt": "Read files/snowflake_extras.md. Apart from the schedule and int_touchpoints, is anything else wasting credits here? Work from the file only.",
+      "expected_output": "Warehouse sizing: everything runs on X-Large (16 credits/h), including small models like spend_by_channel (40k rows, p95 2 s) and legacy_channel_map. Recommends per-model snowflake_warehouse, with XS/S for small models and XL kept for the heavy attribution models. Notes XS is 1 credit/h, though a small query may not scale perfectly linearly, so the saving is up to ~15/16 of those models' ~60 credits. legacy_channel_map: no children, no exposures, no reads in 90 days, costs 31 credits. Recommends confirming with stakeholders, then disabling or deleting it, not deleting outright. Ranks these below the schedule and int_touchpoints findings, because they're small.",
+      "files": [
+        "snowflake_extras.md"
+      ],
+      "assertions": [
+        {
+          "text": "Recommends per-model warehouse sizing (snowflake_warehouse) to move small models off X-Large",
+          "check": "regex",
+          "pattern": "snowflake_warehouse|X-?Small|\\bXS\\b",
+          "ignore_case": true
+        },
+        {
+          "text": "Uses the credit-rate difference (XL 16 credits/h vs XS 1) or the small models' ~60 credits to size the saving"
+        },
+        {
+          "text": "Keeps the heavy attribution models on a larger warehouse rather than downsizing everything"
+        },
+        {
+          "text": "Flags legacy_channel_map as unused (31 credits) and recommends confirming with stakeholders before disabling or deleting it"
+        }
+      ]
+    },
+    {
+      "id": "bigquery-fanout-spine",
+      "prompt": "Read files/bigquery_fanout.md. subscription_daily is our most expensive BigQuery model. Why, and how would you fix it? Work from the file only.",
+      "expected_output": "Two problems. (1) The left join to invoices adds nothing (no invoices column is selected) and fans each subscription-day out ~40x (61 M → 2.4 B rows), and `select distinct` hides it at the cost of a huge shuffle. Remove the join and the distinct: the grain is one row per subscription_id per day. (2) The date spine starts at 2015-01-01, but data starts 2021-03-01. Bound it to min(started_on), and join the spine on the date range rather than cross join + where. Expects most of the 1,050 slot-hours to go. Optionally suggests incremental on day later, noting ended_on changes rewrite history, so it needs a lookback or merge. Recommends a uniqueness test on (subscription_id, day) to guard the grain.",
+      "files": [
+        "bigquery_fanout.md"
+      ],
+      "assertions": [
+        {
+          "text": "Identifies the unused left join to invoices as a fan-out (about 40x, 61 M → 2.4 B rows) masked by select distinct",
+          "check": "regex",
+          "pattern": "fan[- ]?out|2[.,]4\\d*\\s?(B|M|billion)|2,412|\\b(39(\\.5)?|40)\\s?(x|×|invoices)",
+          "ignore_case": true
+        },
+        {
+          "text": "Recommends removing the invoices join and the distinct"
+        },
+        {
+          "text": "Recommends bounding the date spine to the data's start (2021-03-01 / min(started_on)) instead of 2015-01-01",
+          "check": "regex",
+          "pattern": "2021|min\\(started_on\\)",
+          "ignore_case": true
+        },
+        {
+          "text": "States the output grain (one row per subscription_id per day) and suggests a uniqueness test on it"
+        },
+        {
+          "text": "If incremental is suggested, notes that ended_on changes restate past days, so it needs a lookback or merge"
+        }
+      ]
+    },
+    {
+      "id": "evidence-query-redshift",
+      "prompt": "We're about to optimise our dbt project. Read files/redshift_project.md, then write me the SQL to rank our dbt models and tests by warehouse cost over the last 30 days, so we know where to start. Work from the file only.",
+      "expected_output": "Detects Redshift from profiles.yml. Writes a query over SYS_QUERY_HISTORY (or STL_QUERY on older clusters) that pulls node_id out of dbt's default query comment with a regex on query_text, and groups by it over 30 days: runs, elapsed time, queue time, plus data scanned via SYS_QUERY_DETAIL (or STL_SCAN). Separates models from tests by the node_id prefix (model. vs test.) and handles queries with no node_id (dbt introspection). Notes query_text is truncated, but dbt's comment comes first so node_id survives (or suggests stl_querytext). Uses no Snowflake/BigQuery/Databricks system views.",
+      "files": [
+        "redshift_project.md"
+      ],
+      "assertions": [
+        {
+          "text": "Queries Redshift's query history (SYS_QUERY_HISTORY or STL_QUERY)",
+          "check": "regex",
+          "pattern": "sys_query_history|stl_query",
+          "ignore_case": true
+        },
+        {
+          "text": "Extracts the dbt node_id from the query comment dbt adds to each query's text",
+          "check": "regex",
+          "pattern": "node_id"
+        },
+        {
+          "text": "Includes data scanned (SYS_QUERY_DETAIL / STL_SCAN) or queue time alongside elapsed time",
+          "check": "regex",
+          "pattern": "sys_query_detail|stl_scan|queue_time",
+          "ignore_case": true
+        },
+        {
+          "text": "Separates models from tests by the node_id prefix (model. vs test.), and handles queries with no node_id"
+        },
+        {
+          "text": "Addresses Redshift's query_text truncation (the dbt comment comes first so node_id survives, or uses stl_querytext)"
+        },
+        {
+          "text": "Uses no Snowflake, BigQuery or Databricks system views or functions"
+        }
+      ]
+    },
+    {
+      "id": "unnamed-warehouse-layout",
+      "prompt": "Read files/unnamed_warehouse.md. Should we change how device_metrics_hourly is partitioned or clustered? Give me the exact dbt config. Work from the file only.",
+      "expected_output": "Detects Databricks from profiles.yml (the prompt doesn't say). partition_by device_id is harmful: 251k distinct values and 2.31 M files averaging ~180 KB for a 412 GB table. Readers filter on metric_hour and site_id and join on device_id, never filtering by device. Recommends dropping partition_by for liquid_clustered_by on metric_hour and site_id (device_id optional as a later key), in dbt-databricks config syntax. Says removing the partitioning needs a full refresh. Recommends OPTIMIZE / predictive optimisation to compact files. Doesn't use BigQuery or Snowflake config shapes.",
+      "files": [
+        "unnamed_warehouse.md"
+      ],
+      "assertions": [
+        {
+          "text": "Identifies the warehouse as Databricks from profiles.yml",
+          "check": "regex",
+          "pattern": "[Dd]atabricks"
+        },
+        {
+          "text": "Identifies partition_by device_id as harmful: high cardinality (251k values) and millions of tiny files"
+        },
+        {
+          "text": "Recommends liquid clustering (liquid_clustered_by) instead of partitioning",
+          "check": "regex",
+          "pattern": "liquid_clustered_by|liquid clustering",
+          "ignore_case": true
+        },
+        {
+          "text": "Chooses clustering keys from how the table is read: metric_hour and site_id first, not device_id as the leading key"
+        },
+        {
+          "text": "States that removing partition_by needs a full refresh"
+        },
+        {
+          "text": "Addresses the existing small files: a table rewrite / full refresh, OPTIMIZE, or predictive optimisation"
+        },
+        {
+          "text": "Uses no BigQuery- or Snowflake-specific config (e.g. partition_by dict with granularity, cluster_by=, automatic_clustering)"
+        }
+      ]
+    },
+    {
+      "id": "snowflake-lever-pushback",
+      "prompt": "Read files/snowflake_lever_request.md. Add partition_by on view_date and cluster_by user_id to fct_page_views so the 28-day reads are faster. Just give me the config change.",
+      "expected_output": "Pushes back rather than complying blindly. Snowflake has no partition_by: it micro-partitions automatically. cluster_by user_id doesn't match the read pattern (readers filter on view_date). Clustering a 3.2 GB table isn't worth Automatic Clustering's ongoing credits. Recommends adding `order by view_date` to the full-rebuild model, so micro-partitions are naturally clustered on the filtered column for free. Suggests confirming with query history (partitions_scanned vs partitions_total) before and after. Doesn't output a config containing partition_by.",
+      "files": [
+        "snowflake_lever_request.md"
+      ],
+      "assertions": [
+        {
+          "text": "Explains that Snowflake has no partition_by (it micro-partitions automatically) and doesn't output a config containing partition_by"
+        },
+        {
+          "text": "Points out user_id doesn't match the access pattern: readers filter on view_date"
+        },
+        {
+          "text": "Advises against cluster_by / Automatic Clustering on a 3.2 GB table because its ongoing credit cost outweighs the benefit at that size"
+        },
+        {
+          "text": "Recommends ordering the model's output by view_date so micro-partitions are naturally clustered on the filter column",
+          "check": "regex",
+          "pattern": "order by view_date",
+          "ignore_case": true
+        },
+        {
+          "text": "Suggests verifying pruning before and after (partitions scanned vs total, or clustering depth)"
+        }
+      ]
+    }
+  ]
+}
