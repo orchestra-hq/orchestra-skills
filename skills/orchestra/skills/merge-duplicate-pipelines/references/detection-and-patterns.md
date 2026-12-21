@@ -135,7 +135,7 @@ matrix:
 ```
 
 Reference the value in task params as `${{ MATRIX.customers['SCHEMA_NAME'] }}`. This is
-checklist item 1.3 in `account-health-check` — cite it in the report.
+check D (repeated tasks → MetaEngine) in `account-health-check` — cite it in the report.
 
 ## 7. Environments feature setup notes
 

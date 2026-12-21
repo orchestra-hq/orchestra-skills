@@ -36,7 +36,7 @@ Each skill auto-triggers when your prompt matches it — just describe the probl
 
 | Skill | What it does | Try saying |
 |-------|--------------|------------|
-| [`account-health-check`](skills/orchestra/skills/account-health-check/SKILL.md) | Read-only audit of your Orchestra workspace against best practices — findings grouped by area with severity, evidence, and fixes, written to a report plus chat summary. Never edits anything. | _"Audit my Orchestra account / is my setup following best practices?"_ |
+| [`account-health-check`](skills/orchestra/skills/account-health-check/SKILL.md) | Read-only audit of your Orchestra workspace through the Orchestra MCP — a severity-weighted score with coverage, findings with fixes and doc links, and a list of things to check by hand. Never edits anything. | _"Audit my Orchestra account / is my setup following best practices?"_ |
 
 #### dbt state-aware orchestration
 

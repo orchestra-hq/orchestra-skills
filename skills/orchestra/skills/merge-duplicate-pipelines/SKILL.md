@@ -30,11 +30,9 @@ that changes a pipeline requires an explicit choice from the user for that speci
 - `references/detection-and-patterns.md` — **read this before drafting anything.** The
   similarity heuristic in full, the ENV-LABELED vs CONCEPTUAL classification, and
   before/after YAML for each consolidation pattern.
-- `../account-health-check/references/best-practices-checklist.md` checks **1.1**
-  (one pipeline per process, not per environment), **1.3** (MetaEngine instead of
-  duplicated tasks/pipelines), **1.9** (inputs/env vars/conditionals over duplication), and
-  **2.1** (don't run one pipeline per environment) — this skill is the fix for those
-  findings.
+- `account-health-check` check **D** (repeated tasks → MetaEngine) — this skill is the fix
+  for that finding, and for pipelines duplicated per environment or per input instead of
+  using environments, inputs or conditionals.
 
 ## Workflow
 
