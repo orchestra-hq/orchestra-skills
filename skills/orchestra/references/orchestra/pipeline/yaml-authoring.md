@@ -137,6 +137,7 @@ pipeline:
 | AGILE_DATA_ENGINE | AGILE_DATA_ENGINE_RUN_WORKFLOW | `dag_id` (the workflow name); optional `dag_parameters` (a **mapping**, not a JSON string) |
 | SLACK | SEND_SLACK_MESSAGE | `channel_name`; optional `text`, `blocks`, `attachments`, `unfurl_links`, `unfurl_media`, `thread_ts`, `set_outputs` |
 | SNOWPLOW | SNOWPLOW_GET_DATA_STRUCTURE | `schema_vendor`, `schema_name`, `environment` (VALIDATED\|DEV\|PROD); optional `schema_version`, `schema_format` (default `jsonschema`) |
+| INFORMATICA_IICS | INFORMATICA_IICS_RUN_TASKFLOW | `taskflow_api_name`; optional `inputs` (a **JSON string**, not a mapping) |
 
 ### TRIGGER_PIPELINE needs a published target
 
@@ -431,6 +432,35 @@ as an output -- so a downstream task should depend on it rather than assume the 
 Both the integration and the job are in beta, so check the account has them before writing one in.
 See [Snowplow](https://docs.getorchestra.io/docs/integrations/snowplow) and
 [Get Data Structure](https://docs.getorchestra.io/docs/integrations/snowplow/snowplow_get_data_structure).
+
+`INFORMATICA_IICS_RUN_TASKFLOW` runs a **published** Informatica IDMC taskflow and polls it to
+completion. The two things that decide whether it works at all are both in Informatica, not in the
+YAML: the Orchestra user has to be on the taskflow's **Start** step under **Allowed Users** (or a
+group it belongs to under **Allowed Groups**), and the taskflow has to be **republished after every
+edit**, because Orchestra runs the last published version. Orchestra's connection check only reads
+taskflow run statuses, so neither gap surfaces until the task first runs -- don't read a green
+connection as proof the task will work.
+
+`taskflow_api_name` is the **last segment of the service URL** (`/active-bpel/rt/<API name>`), found
+under **Actions → Properties Detail**, not the taskflow's display name. `inputs` is a JSON **string**
+of the Start input fields (`'{"region": "EMEA"}'`), unlike `dag_parameters` on Agile Data Engine
+which is a mapping; the field names must match the taskflow's exactly, since Informatica rejects one
+the taskflow doesn't have.
+
+Set `timeout` deliberately here. A taskflow that Informatica **suspends** keeps the Orchestra task
+running so it can be resumed in IDMC Monitor; if nobody resumes it the task times out, but the run
+stays suspended in Informatica. So a timed-out task does **not** mean the taskflow stopped, and
+retrying blind can leave a second run going alongside the suspended one -- check IDMC Monitor, where
+runs appear as `orchestra-<task run ID>`, before retrying. Orchestra polls every 30 seconds and
+stores the taskflow log when it finishes.
+
+Rule out the account before designing around this task: taskflows on a **customer-managed
+(self-hosted) runtime** are not supported, and editions without **Allowed Users** -- the free Cloud
+Data Integration edition among them -- can't use the integration at all and report "No service URL is
+available". The connection also needs a **native** IDMC user (SAML/SSO users can't use password
+auth) and the **pod** host (`usw1.dm2-us.informaticacloud.com`), not the host you log in at.
+See [Informatica IDMC](https://docs.getorchestra.io/docs/integrations/informatica_iics) and
+[Run Taskflow](https://docs.getorchestra.io/docs/integrations/informatica_iics/informatica_iics_run_taskflow).
 
 ### `compute_resource_id` pins a task to self-managed compute
 

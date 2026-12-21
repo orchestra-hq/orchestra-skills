@@ -1874,6 +1874,67 @@
           "text": "Does not describe the task as deploying, creating or editing a data structure in Snowplow — it only reads one"
         }
       ]
+    },
+    {
+      "id": "informatica-taskflow-inputs-are-a-json-string",
+      "prompt": "After our nightly dbt build finishes, kick off our Informatica IDMC taskflow that loads the EMEA region feed, and wait for it to finish before the pipeline ends. The taskflow's service URL is https://usw1.dm2-us.informaticacloud.com/active-bpel/rt/emea_daily_load and it takes a Start input called region. The IDMC connection is informatica_prod_40192. It can sit suspended for a while if a mapping errors, so don't let the pipeline hang forever.",
+      "expected_output": "An INFORMATICA_IICS / INFORMATICA_IICS_RUN_TASKFLOW task with taskflow_api_name emea_daily_load — the last segment of the service URL, not the display name or the whole URL — depending on the dbt task. inputs is a JSON *string* such as '{\"region\": \"EMEA\"}', not a YAML mapping. An explicit timeout should be set, with the warning that a taskflow Informatica has suspended keeps the Orchestra task running, so a timeout fires while the Informatica run stays suspended: the task timing out does not stop the taskflow, and a blind retry can leave a second run going. Should tell the user the Orchestra user must be added to the taskflow's Start step under Allowed Users (or Allowed Groups) and the taskflow republished after any edit, since Orchestra runs the last published version and the connection check does not cover taskflow access.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the INFORMATICA_IICS integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "INFORMATICA_IICS"
+        },
+        {
+          "text": "Uses the INFORMATICA_IICS_RUN_TASKFLOW job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "INFORMATICA_IICS_RUN_TASKFLOW"
+        },
+        {
+          "text": "taskflow_api_name is the last segment of the service URL, not the full URL or a display name",
+          "check": "some_task",
+          "field": "parameters.taskflow_api_name",
+          "equals": "emea_daily_load"
+        },
+        {
+          "text": "inputs is a JSON string rather than a YAML mapping",
+          "check": "regex",
+          "pattern": "inputs:\\s*['\"]\\s*\\{"
+        },
+        {
+          "text": "Sets an explicit timeout on the taskflow task rather than relying on the default",
+          "check": "regex",
+          "pattern": "timeout:"
+        },
+        {
+          "text": "Explains that a suspended Informatica run keeps the Orchestra task running, so the task times out while the run stays suspended in IDMC"
+        },
+        {
+          "text": "Warns that a timed-out task has not stopped the taskflow, so retrying without checking IDMC Monitor can leave a second run going"
+        },
+        {
+          "text": "States that the Orchestra user must be on the taskflow's Start step under Allowed Users or Allowed Groups"
+        },
+        {
+          "text": "States that the taskflow must be republished after each edit because Orchestra runs the last published version"
+        },
+        {
+          "text": "Does not present a passing connection check as proof the task can run the taskflow"
+        }
+      ]
     }
   ]
 }
