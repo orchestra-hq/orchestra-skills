@@ -4,7 +4,7 @@ description: >
   Fix a Python task in an Orchestra Pipeline once the failure has been identified as a Python
   code / dependency / destination-schema issue. Normally invoked by identify-pipeline-error after
   it classifies the cause; it can also run standalone if the user points directly at a broken
-  Python task. Succinct, API-first. Biased toward editing the script and re-running until it works,
+  Python task. Succinct, MCP-first. Biased toward editing the script and re-running until it works,
   with additive-only schema changes to the destination. Identification/classification lives in
   identify-pipeline-error — this skill is the FIX half.
 ---
@@ -13,23 +13,20 @@ Locate the script → check what it lands → fix → validate → confirm → m
 
 ## 0. Access
 
-MCP is preferred but optional. If the Orchestra MCP tools aren't present, use the public REST API with `$ORCHESTRA_API_KEY` (check the env — often already set). For git, `$GITHUB_TOKEN` is usually set. For schema checks you also need a **warehouse credential** (Snowflake/BigQuery) or **S3/object-store credential** — ask the user if not present.
-If neither MCP nor an Orchestra key is available, point the user at the Orchestra MCP setup docs (https://docs.getorchestra.io/docs/mcp) or ask for an API key, then stop.
-
-Base: `https://app.getorchestra.io/api/engine/public` — header `Authorization: Bearer $ORCHESTRA_API_KEY`.
+Use the connected Orchestra MCP. For git, `$GITHUB_TOKEN` is usually set. For schema checks you also need a **warehouse credential** (Snowflake/BigQuery) or **S3/object-store credential** — ask the user if not present.
 
 ## 1. Inputs from identify-pipeline-error
 
 `identify-pipeline-error` hands you: the pipeline run ID (**RID**), pipeline ID (**PID**), the failed Python **task run ID** (TRID), `integration=PYTHON`, the run `branch`/`commit`, the task's `taskParameters`, and the cause classification (a Python **code / dependency / destination-schema** issue). Use them directly — don't re-run the identification.
 
-**If invoked standalone** (no handoff): run `identify-pipeline-error` first, or do its minimum yourself — `GET /pipeline_runs/<RID>` then `GET /task_runs?pipeline_ids=<PID>&page_size=50&time_from=<now-7d>&time_to=<now>` (filter to this RID client-side; `pipeline_run_ids` does **not** filter `/task_runs`, defaults to the last 24 hours without the window) to find the FAILED Python task.
+**If invoked standalone** (no handoff): run `identify-pipeline-error` first, or do its minimum yourself — `list_task_runs_for_pipeline_run` on the RID (or `whats_broken`) to find the FAILED Python task, then `diagnose(<TRID>)` for its parameters and log tail.
 
 **Capture `taskParameters` exactly** — `command`/`entrypoint`, `python_version`, `package_manager`, `requirements`, `branch`, `project_dir`, and any env/run inputs. Preserve them on every retry. The pipeline run's `branch` is where the *Orchestra YAML* lives; the script's source branch (if git-backed) is a separate task param.
 
 Pull the logs you'll fix against:
 ```
-GET /pipeline_runs/<RID>/task_runs/<TRID>/logs                                # list filenames
-GET /pipeline_runs/<RID>/task_runs/<TRID>/logs/download?filename=<file>       # URL-encode spaces
+list_task_run_logs(pipeline_run_id=<RID>, task_run_id=<TRID>)                       # list filenames
+download_task_run_log(pipeline_run_id=<RID>, task_run_id=<TRID>, filename=<file>)
 ```
 Read the Python traceback bottom-up: the last exception line is the real error, not the first.
 
@@ -46,7 +43,7 @@ Python tasks come in two shapes; handle both:
   cd <repo>/<project_dir> && pip install -r requirements.txt
   python <entrypoint>        # reproduce; iterate edit → run
   ```
-- **Inline / not git-controlled** (script lives in the Orchestra pipeline definition, or is generated). Then there's no repo to PR. Get the script body from the pipeline definition (MCP `get`/`list_pipelines`, or the Orchestra YAML if it's stored in git). You'll fix it **in the pipeline definition** (Orchestra-backed → `update_pipeline`; or edit the inline `command`). State clearly to the user that this script isn't version-controlled and recommend they back it into git so it can be PR'd and CI-tested.
+- **Inline / not git-controlled** (script lives in the Orchestra pipeline definition, or is generated). Then there's no repo to PR. Get the script body from the pipeline definition (`pipeline_context` / `get_pipeline`, or the Orchestra YAML if it's stored in git). You'll fix it **in the pipeline definition** (Orchestra-backed → `update_pipeline`; or edit the inline `command`). State clearly to the user that this script isn't version-controlled and recommend they back it into git so it can be PR'd and CI-tested.
 
 Either way: **heavy bias toward making it actually run.** Edit → execute → read the next error → repeat, exactly like fixing layered dbt bugs. Don't declare it unfixable after one error; the first traceback usually masks the next.
 
@@ -76,24 +73,22 @@ Bias **strongly** toward upward-compatible schema changes; never destroy data or
 1. **Git-backed:** new branch off the script's branch, commit each fix clearly, open a PR. **Inline/non-git:** apply via `update_pipeline` (Orchestra-backed) or edit the inline command; tell the user it's not version-controlled.
 2. Trigger a validation run (against the fix branch if branch is a run input; else against the corrected definition):
    ```
-   POST /pipelines/<PID>/start
-   { "branch": "<yaml-branch>",
-     "continueDownstreamRun": true,
-     "runInputs": { ... preserve original params ... } }
+   start_pipeline(alias_or_pipeline_id=<PID>, branch="<yaml-branch>",
+                  run_inputs={ ... preserve original params ... })
    ```
-3. **Run the whole pipeline, not just the Python task.** Python is usually the *first* step of `python → dbt → reverse-ETL/BI` — the data it lands is what every downstream task consumes. A full `/start` (no `taskIds`) runs the entire DAG top-to-bottom — prefer it, because it proves dbt and downstream actually accept the new output. If you target just the failed task (`"taskIds": ["<TID>"]`) or use `"retryFromFailed": true`, you **must** also send `"continueDownstreamRun": true`, or the load succeeds in isolation while dbt/BI never re-run — and a schema change you just made (§4) goes unverified downstream.
+3. **Run the whole pipeline, not just the Python task.** Python is usually the *first* step of `python → dbt → reverse-ETL/BI` — the data it lands is what every downstream task consumes. A full `start_pipeline` runs the entire DAG top-to-bottom — prefer it, because it proves dbt and downstream actually accept the new output. Retrying only the failed task lets the load succeed in isolation while dbt/BI never re-run — and a schema change you just made (§4) goes unverified downstream.
 4. **Writes are not free.** Python tasks mutate the warehouse/S3. Prefer a dev/staging target or a scratch schema if one exists. If it's **Production**, get the user's OK first **unless** they've said to proceed. Watch for non-idempotent appends (re-running may duplicate rows) — confirm the write is truncate-load or upsert before repeated retries, or clean up test rows.
 
 ## 6. Poll, loop, confirm
 
-Poll `GET /pipeline_runs/<RID>` (MCP `get_pipeline_run`) ~every 20s, one line per check:
+Poll `get_pipeline_run(<RID>)` ~every 20s, one line per check:
 ```
 ▶ Run e2049b86 — RUNNING (0:42)
 ✅ Run e2049b86 — SUCCEEDED (1:44)
 ```
 A very-fast `SUCCEEDED` can be a stale first read — re-check `completedAt`/`message`. On failure, diagnose the new error (getting *further* is progress) and loop to §3.
 
-**Confirm the whole pipeline, not just the Python task.** "Fixed" means the *pipeline run* is `SUCCEEDED` with every task green — list its task runs (`GET /task_runs?pipeline_ids=<PID>` filtered to the RID) and confirm none are `FAILED`. The most common trap: the Python load goes green but the downstream **dbt** task fails because it didn't expect the new/changed column — that's exactly why you run downstream (and why schema changes must be additive, §4). Then **also verify the data landed** (§4: row count > 0, expected columns present) — a Python task can exit 0 yet write nothing. When green end-to-end, merge the PR (or finalise the inline fix), and re-run with the original params to prove the real config works.
+**Confirm the whole pipeline, not just the Python task.** "Fixed" means the *pipeline run* is `SUCCEEDED` with every task green — list its task runs (`list_task_runs_for_pipeline_run` with `include_superseded=false`) and confirm none are `FAILED`. The most common trap: the Python load goes green but the downstream **dbt** task fails because it didn't expect the new/changed column — that's exactly why you run downstream (and why schema changes must be additive, §4). Then **also verify the data landed** (§4: row count > 0, expected columns present) — a Python task can exit 0 yet write nothing. When green end-to-end, merge the PR (or finalise the inline fix), and re-run with the original params to prove the real config works.
 
 ## 7. Summary
 
@@ -108,7 +103,7 @@ A very-fast `SUCCEEDED` can be a stale first read — re-check `completedAt`/`me
 
 ## Notes
 - Preserve task parameters on every retry.
-- Validate end-to-end: full `/start` by default; for targeted/`retryFromFailed` retries always add `"continueDownstreamRun": true`, and confirm every task in the run is green — a Python fix isn't done until the downstream dbt/BI tasks accept its output.
+- Validate end-to-end: full `start_pipeline` by default, and confirm every task in the run is green — a Python fix isn't done until the downstream dbt/BI tasks accept its output.
 - Additive schema changes only; never drop/delete/narrow without explicit approval.
 - Confirm before writing to Production unless told to proceed; mind append-duplication.
 - Inline scripts can't be PR'd or CI-tested — always recommend version-controlling them.

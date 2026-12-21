@@ -23,27 +23,21 @@ Narrate each step briefly, like a data engineer. Never print secrets/tokens.
 
 ## 0. Access
 
-MCP is preferred but optional. If the Orchestra MCP tools aren't present, use the public REST API
-with `$ORCHESTRA_API_KEY` (check the env — it's often already set). If neither MCP nor a key is
-available, point the user at the Orchestra MCP setup docs (https://docs.getorchestra.io/docs/mcp)
-or ask for an API key, then stop.
+Use the connected Orchestra MCP.
 
 - MCP, composite: `whats_broken`, `diagnose`, `pipeline_context` — each answers a whole
   step below in one call. Prefer them (see §1a).
 - MCP, granular: `list_pipeline_runs`, `list_task_runs`, `list_operations`,
   `list_task_run_logs`, `download_task_run_log`, `list_task_run_artifacts`,
   `list_pipelines` — see `../../references/orchestra/mcp/tools-quick-ref.md`.
-- REST base: `https://app.getorchestra.io/api/engine/public` — header
-  `Authorization: Bearer $ORCHESTRA_API_KEY`.
 
 If a call comes back 403, the workspace does not have the Metadata API enabled. Say so and
 ask the user to have a workspace admin enable it — do not retry or fall back to guessing.
 
-## 1a. The fast path — two calls, when the composite tools are present
+## 1a. The fast path — two calls
 
-If `whats_broken` and `diagnose` are available, they collapse Steps 1-3 and you should
-reach for them first. Steps 1-3 remain the fallback for a client without them, or for
-anything they do not cover.
+`whats_broken` and `diagnose` collapse Steps 1-3, so reach for them first. Steps 1-3 cover
+anything they do not.
 
 | You have | Call | You get |
 |---|---|---|
@@ -72,22 +66,20 @@ The user may give you several forms. Extract the IDs before doing anything else.
   https://app.getorchestra.io/pipelines/{pipeline_id}
   ```
   Self-hosted instances use the same path structure on a different domain.
-- **Bare UUID** — try it as a pipeline run ID first (`get_pipeline_run` /
-  `GET /pipeline_runs/<id>`), then as a task run ID (`get_task_run` / `GET /task_runs/<id>`, whose
-  `pipelineRunId` gives you the run). Both find a run however old it is. If neither matches, treat
+- **Bare UUID** — try it as a pipeline run ID first (`get_pipeline_run`), then as a task run ID
+  (`get_task_run`, whose `pipelineRunId` gives you the run). Both find a run however old it is. If neither matches, treat
   it as a pipeline ID and look up its recent runs.
 - **Pipeline name / alias** — match with `list_pipelines`, then find its latest FAILED run.
 - **"What's broken" with no ID** — `whats_broken()`, or `list_pipeline_runs` with
-  `status=FAILED` as the fallback. If several pipelines failed, present a
+  `status=FAILED` for anything it doesn't cover. If several pipelines failed, present a
   one-line-per-pipeline triage table and ask which to take.
 - **Error text / Slack alert** — extract the pipeline/task names and find the run; the pasted error
   is evidence you'll use in Step 4, but still fetch the run so the fixer has IDs to work with.
 
-## 2. GET the pipeline run
+## 2. Get the pipeline run
 
 ```
-get_pipeline_run(pipeline_run_id=<RID>)   # MCP
-GET /pipeline_runs/<RID>                   # REST
+get_pipeline_run(pipeline_run_id=<RID>)
 ```
 Unlike `list_pipeline_runs`, this needs no `time_from`/`time_to`: it finds the run however long ago
 it ran.
@@ -101,16 +93,15 @@ scheduled/main runs are green, this is likely mid-development, not an incident. 
 user before going further (see `../../references/orchestra/pipeline/diagnosis-patterns.md` →
 FEATURE_BRANCH_RUN).
 
-## 3. GET the task runs → find the one that broke
+## 3. Get the task runs → find the one that broke
 
 ```
-list_task_runs(pipeline_ids=<PID>, status=FAILED, time_from=<now-7d>, time_to=<now>)   # also pull status=WARNING for context
-GET /task_runs?pipeline_ids=<PID>&page_size=50&time_from=<now-7d>&time_to=<now>       # REST: filter to this RID client-side
+list_task_runs_for_pipeline_run(pipeline_run_id=<RID>, include_superseded=false)
 ```
-Gotcha: `pipeline_run_ids` does **not** filter `/task_runs` over REST — filter by `pipelineRunId`
-yourself. `/task_runs` returns only the last 24 hours unless you pass `time_from`/`time_to` (at
-most 7 days apart), and includes superseded attempts unless you
-pass `include_superseded=false`, so a retried task shows up twice.
+Or `list_task_runs(pipeline_ids=<PID>, status=FAILED, time_from=<now-7d>, time_to=<now>)` (also
+`status=WARNING` for context) and filter to this RID by `pipelineRunId`. `list_task_runs` returns
+only the last 24 hours unless you pass `time_from`/`time_to` (at most 7 days apart). Both include
+superseded attempts unless you pass `include_superseded=false`, so a retried task shows up twice.
 
 Identify the **first** FAILED task (downstream FAILED/SKIPPED tasks are usually symptoms of it).
 Capture, for that task:
