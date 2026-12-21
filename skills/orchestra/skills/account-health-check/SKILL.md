@@ -77,7 +77,7 @@ Flag any transform task with metadata off and recommend enabling it — lineage,
 This is account-level (not visible in pipeline YAML) — surface it as a standing recommendation: enforce SSO, assign least-privilege roles, scope connections per role. → [Security & Data Protection](https://docs.getorchestra.io/docs/deployment-options/security)
 
 ### G. Auto-fix AI agents
-**Rule:** recommend setting up AI agents/agentic pipelines that can triage and auto-fix failures (the same flows as the `fix-pipeline-*` / `triage-orchestra-pipeline` skills), so common breakages self-heal or arrive pre-diagnosed. → [AI Agent pipelines](https://docs.getorchestra.io/docs/core-concepts/pipelines/ai_agent) · [Agentic Workflow Templates](https://docs.getorchestra.io/docs/ai_agents)
+**Rule:** recommend setting up AI agents/agentic pipelines that can triage and auto-fix failures (the same flows as the `identify-pipeline-error` and `fix-pipeline-*` skills), so common breakages self-heal or arrive pre-diagnosed. → [AI Agent pipelines](https://docs.getorchestra.io/docs/core-concepts/pipelines/ai_agent) · [Agentic Workflow Templates](https://docs.getorchestra.io/docs/ai_agents)
 
 ### H. Hybrid-deployment fit (Python-heavy workloads)
 **Rule:** if the account runs a lot of Python compute, hybrid deployment (compute in the customer's own environment, control plane in Orchestra) is often better for cost, scale, and data-residency/security.
@@ -130,7 +130,7 @@ Flag frequently scheduled or sensor/webhook-triggered pipelines with no limit, o
 
 ### N. One pipeline per process, parameterised
 **Rule:** one pipeline per process, reused across environments, with variation in `${{ ENV.* }}`, `${{ inputs.* }}` and conditions rather than copies.
-Flag near-duplicate pipelines differing only by an environment suffix (`_dev`, `_staging`, `_prod`) or one hardcoded value; environment-specific values (warehouse, schema) inline in task params; and hardcoded dates or parameters that should be inputs (e.g. for backfills). Recommend environment overlays and inputs; the `merge-duplicate-pipelines` skill does the merge. → [Environments](https://docs.getorchestra.io/docs/core-concepts/environments) · [Inputs](https://docs.getorchestra.io/docs/core-concepts/variables/inputs)
+Flag near-duplicate pipelines differing only by an environment suffix (`_dev`, `_staging`, `_prod`) or one hardcoded value; environment-specific values (warehouse, schema) inline in task params; and hardcoded dates or parameters that should be inputs (e.g. for backfills). Recommend environment overlays and inputs; where the `merge-duplicate-pipelines` skill is installed, it does the merge. → [Environments](https://docs.getorchestra.io/docs/core-concepts/environments) · [Inputs](https://docs.getorchestra.io/docs/core-concepts/variables/inputs)
 
 ### O. Environments
 **Rule:** at least a dev and a prod environment (plus staging where CI/CD runs), differing in their connections, not in orchestration logic.
