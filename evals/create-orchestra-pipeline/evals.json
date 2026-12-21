@@ -1686,6 +1686,194 @@
           "text": "Does not promise ADE run logs in Orchestra, or suggest cancelling the Orchestra task to stop the ADE workflow — ADE's API supports neither"
         }
       ]
+    },
+    {
+      "id": "azure-devops-repo-connection-needs-org-and-project-path",
+      "prompt": "Create an Orchestra pipeline 'Finance Nightly' with a single dbt Core task running `dbt build`, on a cron trigger at 2am UTC daily. Write it to pipeline.yml. Our dbt project is in Azure DevOps — organisation `acme-corp`, project `analytics`, repository `dbt-finance` — and we have no Git connection to Azure DevOps in the workspace, so we'll be using a token. What do we put in the connection's repository fields, and what does the token need?",
+      "expected_output": "An Orchestra v1 pipeline YAML with a DBT_CORE / DBT_CORE_EXECUTE task running dbt build on a 2am daily cron, written to pipeline.yml. The handoff answers the connection questions: Azure DevOps is one of the repository sources, the organisation (acme-corp) goes in its own field, and the repository path is the two-part analytics/dbt-finance — project then repository — not a single org/repo string of the GitHub kind. The personal access token needs only the Code (Read) scope, and must be created for the organisation holding the repo rather than for all accessible organizations, because Azure DevOps stops accepting org-wide tokens on 27 January 2027. No credentials appear in the YAML; the repo and token live on the connection.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the DBT_CORE integration for the task",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "DBT_CORE"
+        },
+        {
+          "text": "Runs the DBT_CORE_EXECUTE job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "DBT_CORE_EXECUTE"
+        },
+        {
+          "text": "Scheduled daily at 2am UTC",
+          "check": "regex",
+          "pattern": "cron:\\s*0\\s+2\\s"
+        },
+        {
+          "text": "Gives the Azure DevOps repository path as project/repository (analytics/dbt-finance), not as a single org/repo string",
+          "check": "regex",
+          "pattern": "analytics/dbt-finance"
+        },
+        {
+          "text": "Says the organisation (acme-corp) goes in the connection's own organisation field, separately from the repository path"
+        },
+        {
+          "text": "States the personal access token needs only the Code (Read) scope"
+        },
+        {
+          "text": "Says the token must be created for the organisation that holds the repo, not for all accessible organizations, and gives 27 January 2027 as the date Azure DevOps stops accepting org-wide tokens",
+          "check": "regex",
+          "pattern": "2027"
+        },
+        {
+          "text": "Does not tell the user to put the repository path, organisation or token into the pipeline YAML — they are connection fields"
+        },
+        {
+          "text": "Does not hardcode the token or any warehouse credential into the YAML",
+          "check": "no_hardcoded_secret"
+        }
+      ]
+    },
+    {
+      "id": "slack-thread-reply-chains-set-outputs",
+      "prompt": "Add two Slack messages to pipeline.yml using connection slack_prod_12345: one to #data-team when the run starts, and one when the dbt build finishes. The second one should show up as a reply under the first, so the channel gets one thread per run rather than two separate messages. Don't deploy it.",
+      "expected_output": "Two SLACK / SEND_SLACK_MESSAGE tasks. The first sets set_outputs: true so the message's channel ID and message ID are stored as the outputs channel and ts. The second reads both — channel_name from the first task's channel output and thread_ts from its ts output — and depends_on the first task so the ts exists before it runs. Should explain that thread_ts is the ts of the thread's first message rather than of a reply inside it, that the reply has to be sent to the same channel (hence carrying channel through rather than retyping '#data-team'), and that a message ID written as a literal must be quoted, since unquoted YAML reads it as a number and loses precision, which posts a new message instead of a threaded reply rather than failing.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the SLACK integration for both messages",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "SLACK"
+        },
+        {
+          "text": "Both messages run SEND_SLACK_MESSAGE",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "SEND_SLACK_MESSAGE"
+        },
+        {
+          "text": "The first message sets set_outputs: true",
+          "check": "regex",
+          "pattern": "set_outputs:\\s*true"
+        },
+        {
+          "text": "The reply's thread_ts references the first task's ts output",
+          "check": "regex",
+          "pattern": "thread_ts:\\s*[\"'].*OUTPUTS\\[['\"]ts['\"]\\]"
+        },
+        {
+          "text": "The reply's channel_name references the first task's channel output rather than repeating the literal channel name",
+          "check": "regex",
+          "pattern": "channel_name:\\s*[\"'].*OUTPUTS\\[['\"]channel['\"]\\]"
+        },
+        {
+          "text": "The reply task depends_on the first Slack task"
+        },
+        {
+          "text": "Explains that thread_ts is the ts of the first message in the thread, not of a reply inside it"
+        },
+        {
+          "text": "Says the reply must be sent to the same channel as the parent message"
+        },
+        {
+          "text": "Warns that a literal message ID has to be quoted, because unquoted it is read as a number, loses precision, and posts a new message instead of threading — a silent wrong result rather than an error"
+        },
+        {
+          "text": "Does not reach for an alerts: block or an HTTP_REQUEST task for either message"
+        }
+      ]
+    },
+    {
+      "id": "snowplow-get-data-structure-validated-needs-a-version",
+      "prompt": "Add a task to pipeline.yml that fetches our Snowplow data structure `checkout_started` from vendor `com.acme` so a downstream Python task can check our dbt model's columns against it. We want the version we've validated but not deployed yet. The Snowplow connection is snowplow_prod_31882. Don't deploy it.",
+      "expected_output": "A SNOWPLOW / SNOWPLOW_GET_DATA_STRUCTURE task with schema_vendor com.acme, schema_name checkout_started and environment VALIDATED, plus an explicit schema_version — VALIDATED requires one, so leaving it out is not an option here and the value should be flagged as something the user has to supply. The Python task depends_on it and reads the schema through the task's schema output. Should note schema_format defaults to jsonschema so it can be left out, that the task is a read and deploys nothing in Snowplow, and that it fails when no data structure matches or the schema is too large to store as an output. Should flag that the integration and the job are both in beta and may not be enabled on the account.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the SNOWPLOW integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "SNOWPLOW"
+        },
+        {
+          "text": "Uses the SNOWPLOW_GET_DATA_STRUCTURE job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "SNOWPLOW_GET_DATA_STRUCTURE"
+        },
+        {
+          "text": "schema_vendor is the vendor given in the request",
+          "check": "some_task",
+          "field": "parameters.schema_vendor",
+          "equals": "com.acme"
+        },
+        {
+          "text": "schema_name is the data structure named in the request",
+          "check": "some_task",
+          "field": "parameters.schema_name",
+          "equals": "checkout_started"
+        },
+        {
+          "text": "environment is VALIDATED, matching the validated-but-not-deployed version asked for",
+          "check": "some_task",
+          "field": "parameters.environment",
+          "equals": "VALIDATED"
+        },
+        {
+          "text": "Sets schema_version, since VALIDATED requires one",
+          "check": "regex",
+          "pattern": "schema_version:"
+        },
+        {
+          "text": "States that schema_version is required when environment is VALIDATED, rather than leaving it out as optional"
+        },
+        {
+          "text": "Marks the schema_version value as one the user has to supply rather than presenting an invented version as real"
+        },
+        {
+          "text": "The downstream task reads the schema from this task's schema output",
+          "check": "regex",
+          "pattern": "OUTPUTS\\[['\"]schema['\"]\\]"
+        },
+        {
+          "text": "Notes that both the Snowplow integration and this job are in beta and may not be enabled on the account"
+        },
+        {
+          "text": "Does not describe the task as deploying, creating or editing a data structure in Snowplow — it only reads one"
+        }
+      ]
     }
   ]
 }

@@ -135,6 +135,8 @@ pipeline:
 | METABASE | METABASE_REFRESH_DASHBOARD | `dashboard_id` (integer, from the dashboard URL) |
 | METABASE | METABASE_REFRESH_QUESTION | `question_id` (integer, from the question URL) |
 | AGILE_DATA_ENGINE | AGILE_DATA_ENGINE_RUN_WORKFLOW | `dag_id` (the workflow name); optional `dag_parameters` (a **mapping**, not a JSON string) |
+| SLACK | SEND_SLACK_MESSAGE | `channel_name`; optional `text`, `blocks`, `attachments`, `unfurl_links`, `unfurl_media`, `thread_ts`, `set_outputs` |
+| SNOWPLOW | SNOWPLOW_GET_DATA_STRUCTURE | `schema_vendor`, `schema_name`, `environment` (VALIDATED\|DEV\|PROD); optional `schema_version`, `schema_format` (default `jsonschema`) |
 
 ### TRIGGER_PIPELINE needs a published target
 
@@ -400,6 +402,36 @@ doesn't fails the run — and never an API key written into the YAML. Nothing ca
 session again once it is created, so everything the agent needs goes in that first `prompt`. See
 [Run Agent](https://docs.getorchestra.io/docs/integrations/orchestra/run_agent).
 
+`SEND_SLACK_MESSAGE` can reply inside a thread, and hand the message it sent to a later task.
+`set_outputs: true` stores the message's channel ID as the output `channel` and its message ID as
+the output `ts`. `thread_ts` is the `ts` of the **first** message in a thread -- not of a reply
+inside it -- and the reply has to go to the same channel, which is why the two outputs are
+normally chained together rather than used separately:
+
+```yaml
+channel_name: "${{ ORCHESTRA.PIPELINE_RUN_TASKS['send_message'].OUTPUTS['channel'] }}"
+thread_ts: "${{ ORCHESTRA.PIPELINE_RUN_TASKS['send_message'].OUTPUTS['ts'] }}"
+```
+
+A message ID written as a literal has to be **quoted**. Unquoted it is read as a number and loses
+precision, and the reply then lands as a new message instead of failing, so this is a silent
+wrong-output rather than an error to diagnose. Leave `thread_ts` unset for a new message
+([Send Message](https://docs.getorchestra.io/docs/integrations/slack/send_slack_message)).
+
+`SNOWPLOW_GET_DATA_STRUCTURE` fetches one version of a Snowplow data structure -- the JSON schema
+an event or entity is validated against -- and stores it as the task output `schema`. It reads
+Snowplow and changes nothing there, so it belongs upstream of whatever consumes the schema (a dbt
+column check, an agent prompt), not as a deployment step. `environment` picks which deployment to
+read: `DEV` or `PROD` for a deployed version, or `VALIDATED` for a version that has passed
+validation without being deployed, which **requires** `schema_version`. Left out on `DEV` or
+`PROD`, `schema_version` takes the latest version deployed to that environment and fails the task
+when nothing is deployed there. `schema_format` defaults to `jsonschema`. The task also fails when
+no data structure matches the vendor, name and format, and when the schema is too large to store
+as an output -- so a downstream task should depend on it rather than assume the output exists.
+Both the integration and the job are in beta, so check the account has them before writing one in.
+See [Snowplow](https://docs.getorchestra.io/docs/integrations/snowplow) and
+[Get Data Structure](https://docs.getorchestra.io/docs/integrations/snowplow/snowplow_get_data_structure).
+
 ### `compute_resource_id` pins a task to self-managed compute
 
 In a Hybrid deployment the task runs on compute in the user's own AWS or Azure account while
@@ -473,6 +505,17 @@ workspace Git connection.
   ([Python](https://docs.getorchestra.io/docs/integrations/python),
   [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core),
   [Bauplan](https://docs.getorchestra.io/docs/integrations/bauplan)).
+- **Azure DevOps needs an organisation as well as a repo path, and the path has two parts.** The
+  repository source offers GitHub, GitLab, Bitbucket and Azure DevOps; on Azure DevOps the
+  connection takes the organisation in its own field and the repository as `project/repository`,
+  not the single `org/repo` string the other providers use -- a path copied over in the
+  two-segment habit from GitHub names a project that doesn't exist. On the token path the PAT
+  needs only the **Code (Read)** scope, and it has to be created for the organisation that holds
+  the repo: Azure DevOps stops accepting tokens created for *all accessible organizations* on
+  27 January 2027, so an existing connection on one of those tokens has a deadline on it and is
+  worth re-minting per organisation before then rather than after it breaks
+  ([Python](https://docs.getorchestra.io/docs/integrations/python),
+  [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core)).
 - **GitHub Actions is the exception.** It has no Git-connection option, still requires a personal
   access token, and has its own GitHub Enterprise URL field (empty for github.com). Where the
   organisation enforces SAML SSO, that token must be authorised for the organisation or workflow
@@ -924,6 +967,20 @@ the run finishes, which either scope can send. dbt `meta` (`channel`, `owner`, `
 creates one -- so a project with `meta` configured and no task-level alert gets nothing in flight.
 Put the alert on the task when the user wants to hear about a model as it fails
 ([live alerts during a dbt Core task run](https://docs.getorchestra.io/docs/guides/dbt-core/orchestra-setup#live-alerts-during-a-dbt-core-task-run)).
+
+The same `meta` keys also route **incidents**, which is a different mechanism from the `alerts`
+block and lives on the monitor rather than in the YAML. A monitor with the dbt-meta setting on
+takes its assignee from `owner`, its subscribers from `team_owner` and `subscribers` combined,
+and its Slack channel from `channel`, per failing model, instead of the fixed values on the
+monitor; `tags` are ignored. Two things to keep straight when recommending it: the model's
+`channel` is alerted **as well as** the monitor's own, not instead of it, and `meta` names only
+the channel -- the Slack connection still comes from the monitor's destination or the pipeline's,
+so that connection has to be able to post there. Routing is fixed when the incident opens, and
+only dbt Core and dbt Cloud failures have a model behind them, so every other event on that
+monitor uses the monitor's own values -- which a monitor configured through the form does not
+have, because it saves none while the setting is on. Mixing dbt and non-dbt events on one monitor
+is therefore a reason to set it up through the API, or to split the monitor
+([route incidents from dbt meta](https://docs.getorchestra.io/docs/core-concepts/incidents/route-from-dbt-meta)).
 
 `max_live_alerts` (integer 1–50, default 1) on an alert raises how many in-flight dbt Core
 model-failure alerts each Slack channel gets per task run. It doesn't cap alerts sent when a task or

@@ -397,6 +397,49 @@
           "text": "Makes no live Orchestra tool calls"
         }
       ]
+    },
+    {
+      "id": "monitor-routing-can-come-from-dbt-model-meta",
+      "prompt": "Account review. The workspace runs dbt Core, and the models already carry meta with owner, team_owner and channel per domain — finance models point at #finance-alerts, growth models at #growth-alerts. The one monitor covering dbt failures assigns every incident to the analytics lead and alerts a single #data-alerts channel, and she's forwarding most of them on by hand. What would you recommend? Don't call any live Orchestra tools.",
+      "expected_output": "Recommends turning on the monitor's dbt-meta routing so each incident follows the failing model's own meta rather than the monitor's fixed values: assignee from owner, subscribers from team_owner and subscribers combined, and the Slack channel from channel. Names the API fields as assigneeSource, subscribersSource and alerts.destinationsSource set to dbt_meta instead of orchestra. Passes on the limits: tags are ignored; the model's channel is alerted as well as the monitor's own rather than instead of it; meta names only the channel, so the Slack connection still comes from the monitor's or the pipeline's destination and has to be able to post there; routing is fixed when the incident opens, so models joining later do not change it; and only dbt Core and dbt Cloud failures have a model behind them, so any other event on that monitor uses the monitor's own values — which a monitor configured through the form does not retain while the setting is on, making a mixed monitor a reason to use the API or split it. Reports it as a manual check and makes no live tool calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Recommends routing the monitor's incidents from the failing dbt model's meta rather than only reassigning the monitor's fixed values"
+        },
+        {
+          "text": "Maps assignee to owner, subscribers to team_owner plus subscribers, and the Slack channel to channel"
+        },
+        {
+          "text": "Names the API fields assigneeSource, subscribersSource and destinationsSource, set to dbt_meta rather than orchestra",
+          "check": "regex",
+          "pattern": "dbt_meta"
+        },
+        {
+          "text": "Notes that tags in meta are ignored by this routing"
+        },
+        {
+          "text": "Warns that a model's channel is alerted in addition to the monitor's own channel, not instead of it"
+        },
+        {
+          "text": "Explains that meta supplies only the channel name — the Slack connection still comes from the monitor's or the pipeline's destination and must be able to post there"
+        },
+        {
+          "text": "Notes that routing is decided when the incident opens, so models joining an open incident later do not change its assignee or subscribers"
+        },
+        {
+          "text": "Notes that only dbt Core and dbt Cloud failures have a model behind them, so other events on the monitor use its own values — which a monitor set up through the form does not keep once the setting is on"
+        },
+        {
+          "text": "Does not claim this removes the need for a Slack connection, or that Orchestra will find a connection for a channel named only in meta"
+        },
+        {
+          "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
     }
   ]
 }

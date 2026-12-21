@@ -28,6 +28,7 @@ In Orchestra these map to:
 | `send_incoming_webhook_message()` mid-flow | `SLACK` + `SEND_SLACK_MESSAGE` pipeline task |
 | `SlackWebhook.notify()` at flow end | `alerts:` block, `statuses: [SUCCEEDED]` (or a `SLACK` task if it needs a runtime-computed message) |
 | Plain `@task` calling `slack_sdk.WebClient(...).chat_postMessage(...)` mid-flow | `SLACK` + `SEND_SLACK_MESSAGE` pipeline task, wired via `depends_on` |
+| `chat_postMessage(thread_ts=...)` replying under a message an earlier `@task` sent | Two `SLACK` + `SEND_SLACK_MESSAGE` tasks — `set_outputs: true` on the parent, `thread_ts` on the reply |
 | `channel=`/`channel_name=` argument | `destinations[].destination:` (alerts) or `parameters.channel_name` (task) | e.g. `'#data-alerts'` |
 | Message text / f-string body | `custom_message:` (alerts, max 200 chars) or `parameters.text` (task) |
 | `SlackWebhook.load("...")` webhook URL, or `SLACK_BOT_TOKEN` env var | Orchestra Slack connection (Connectors → Slack → Connect) | Never put tokens/URLs in YAML |
@@ -92,6 +93,49 @@ pipeline:
         condition: null
         tags: []
 ```
+
+### Threaded replies
+
+A flow that keeps its updates in one thread passes the parent message's `ts` from task to task as a return value or a future. Orchestra reads it from the parent task's outputs instead, so nothing has to be returned or awaited.
+
+Orchestra threads the same way, across two tasks: set `set_outputs: true` on the task that posts
+the parent message, then reference its outputs from the reply.
+
+```yaml
+      task-002:
+        integration: SLACK
+        integration_job: SEND_SLACK_MESSAGE
+        name: notify_start
+        connection: slack_prod_12345
+        parameters:
+          channel_name: '#data-team'
+          text: 'Nightly load started.'
+          set_outputs: true
+        depends_on: []
+
+      task-003:
+        integration: SLACK
+        integration_job: SEND_SLACK_MESSAGE
+        name: notify_finished
+        connection: slack_prod_12345
+        parameters:
+          channel_name: "${{ ORCHESTRA.PIPELINE_RUN_TASKS['task-002'].OUTPUTS['channel'] }}"
+          thread_ts: "${{ ORCHESTRA.PIPELINE_RUN_TASKS['task-002'].OUTPUTS['ts'] }}"
+          text: 'Nightly load finished.'
+        depends_on:
+          - task-002
+```
+
+Three things to get right, all of which fail quietly rather than erroring:
+
+- `thread_ts` is the `ts` of the **first** message in the thread, never of a reply inside it, and
+  the reply must go to the **same channel** — carry `channel` through from the parent task rather
+  than retyping the channel name.
+- A message ID pasted in as a literal must be **quoted**. Unquoted, YAML reads it as a number and
+  loses precision, and the reply posts as a new message instead of into the thread.
+- `depends_on` the parent task. Without it the reply can run first and has no `ts` to thread from.
+
+See [yaml-authoring.md](../../../orchestra/references/orchestra/pipeline/yaml-authoring.md) and [Send Message](https://docs.getorchestra.io/docs/integrations/slack/send_slack_message).
 
 ## Conversion Steps
 
