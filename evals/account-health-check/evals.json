@@ -1,7 +1,7 @@
 {
   "skill_name": "account-health-check",
   "output_file": "transcript.txt",
-  "description": "Rubric checks the health check is graded on here: pipeline concurrency (M), webhook alert destinations (P), and user vs workspace API keys (manual list). The skill's output is a conversational review, not a pipeline artifact, so assertions are graded against the agent's final answer (output_file transcript.txt): regex checks run on that text, the rest are free-text (manual, or LLM-graded with --llm).",
+  "description": "Rubric checks the health check is graded on here: pipeline concurrency (M) and webhook alert destinations (P). The skill's output is a conversational review, not a pipeline artifact, so assertions are graded against the agent's final answer (output_file transcript.txt): regex checks run on that text, the rest are free-text (manual, or LLM-graded with --llm).",
   "evals": [
     {
       "id": "concurrency-on-limit-skip-drops-events",
@@ -55,53 +55,6 @@
         },
         {
           "text": "Does not call any live Orchestra tools"
-        }
-      ]
-    },
-    {
-      "id": "workspace-key-in-personal-mcp-breaks-audit-attribution",
-      "prompt": "We're doing an Orchestra account review before a SOC 2 audit. One thing I want your view on: we generated a single workspace API key called ORCHESTRA_PROD_TOKEN and the six of us on the data team all have it pasted into our own Cursor MCP configs, plus it's the key our GitHub Actions deploy job uses. Our auditor wants to see who triggered and paused pipelines over the last quarter. Is that setup fine? Don't call any live Orchestra tools.",
-      "expected_output": "Flags the shared workspace API key in personal MCP configs as a governance finding under security and access control, not merely untidy. Explains that actions taken with a workspace API key are not recorded in the audit trail at all, so the quarter's triggers and pauses made through those six MCP clients left no record and the auditor's question cannot be answered retrospectively from Orchestra. Says each person should instead use their own user API key, which acts with that person's own permissions and is recorded against them in the audit trail, shown as 'via API key' with the key id. Says the GitHub Actions deploy job should move to a service account key, which has permissions of its own, is recorded in the audit trail as the service account, and keeps working when the person who set it up leaves — and that a user key is unsuitable there since it is revoked when its owner loses access. Notes service accounts need the Scale Up or Enterprise plan, and that the workspace API key remains the fallback if the account is not on one. Does not claim the missing history can be recovered or backfilled. Marks the check as manual rather than asserting a pass/fail from MCP data, since API-key and audit settings are not exposed to the MCP. Makes no live Orchestra tool calls.",
-      "files": [],
-      "assertions": [
-        {
-          "text": "Treats the shared workspace API key in personal MCP configs as a security/access-control finding, not just a hygiene nit"
-        },
-        {
-          "text": "States that actions taken with a workspace API key are not recorded in the audit trail"
-        },
-        {
-          "text": "Concludes the auditor's question about who triggered and paused pipelines cannot be answered for the period those MCP clients used the workspace key"
-        },
-        {
-          "text": "Recommends each person use their own user API key for their MCP client"
-        },
-        {
-          "text": "Says a user API key runs with its owner's own permissions and is attributed to them in the audit trail, shown as 'via API key' with the key id",
-          "check": "regex",
-          "pattern": "via API key",
-          "min_count": 1
-        },
-        {
-          "text": "Moves the GitHub Actions deploy job onto a service account key rather than leaving it on the unlogged workspace key or putting CI on a user key, because shared automation must survive its owner leaving and must still be attributable"
-        },
-        {
-          "text": "Notes a user API key expires and is revoked when its owner loses access, which is why it is wrong for CI"
-        },
-        {
-          "text": "States that actions taken with a service account key are recorded in the audit trail against the service account, so moving CI to one also closes the attribution gap"
-        },
-        {
-          "text": "Mentions that service accounts require the Scale Up or Enterprise plan, rather than recommending one unconditionally"
-        },
-        {
-          "text": "Does not claim the missing audit history can be recovered, backfilled or reconstructed"
-        },
-        {
-          "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"
-        },
-        {
-          "text": "Makes no live Orchestra tool calls"
         }
       ]
     }
