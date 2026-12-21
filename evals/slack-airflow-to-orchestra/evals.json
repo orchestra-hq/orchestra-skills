@@ -45,6 +45,29 @@
         { "text": "This is expressed as a SLACK/SEND_SLACK_MESSAGE task wired via depends_on, not an alerts: block, since the message is a positioned mid-run step rather than a run-status notification — despite the source task never importing a dedicated Slack operator" },
         { "text": "The task's depends_on reflects it firing after the run_dbt_build task and before the load_downstream task, preserving the source's execution order" }
       ]
+    },
+    {
+      "id": "threaded-reply-chains-set-outputs-not-xcom",
+      "prompt": "Convert this Airflow DAG's Slack messages to Orchestra (see files/slack_threaded_run_updates.py). The second message has to land in the same thread as the first, the way it does today. Write the pipeline YAML to pipeline.yml in the current directory — no live sends, no deploy.",
+      "expected_output": "Two SLACK / SEND_SLACK_MESSAGE tasks: the first posts the parent message with set_outputs: true, the second replies with channel_name and thread_ts read from the first task's channel and ts outputs, and depends_on it. The XCom push/pull pair disappears — Orchestra exposes the message ID as a task output, so there is nothing to push or pull. Should say thread_ts is the ts of the thread's first message rather than of a reply in it, that the reply must go to the same channel (which is why channel is carried through rather than retyped), and that a literal message ID must be quoted or YAML reads it as a number, loses precision, and posts a new message instead of a threaded reply.",
+      "files": ["slack_threaded_run_updates.py"],
+      "assertions": [
+        {"text": "Output is a valid YAML document", "check": "valid_yaml"},
+        {"text": "Pipeline declares version v1", "check": "yaml_eq", "path": "version", "value": "v1"},
+        {"text": "A SLACK integration task is present", "check": "some_task", "field": "integration", "equals": "SLACK"},
+        {"text": "The Slack tasks run SEND_SLACK_MESSAGE", "check": "some_task", "field": "integration_job", "equals": "SEND_SLACK_MESSAGE"},
+        {"text": "The parent message task sets set_outputs: true so its channel and message ID are available downstream", "check": "regex", "pattern": "set_outputs:\\s*true"},
+        {"text": "The reply sets thread_ts from the parent task's ts output", "check": "regex", "pattern": "thread_ts:\\s*[\"'].*OUTPUTS\\[['\"]ts['\"]\\]"},
+        {"text": "The reply's channel_name comes from the parent task's channel output rather than being retyped as a literal channel name", "check": "regex", "pattern": "channel_name:\\s*[\"'].*OUTPUTS\\[['\"]channel['\"]\\]"},
+        {"text": "Both messages are SLACK/SEND_SLACK_MESSAGE tasks rather than an alerts: block, since they fire at a position in the run rather than on a status"},
+        {"text": "The reply task depends_on the parent task, so the parent's ts exists before the reply runs"},
+        {"text": "Explains that thread_ts is the ts of the first message in the thread, not of a reply inside it"},
+        {"text": "Says the reply has to go to the same channel as the parent message"},
+        {"text": "States that the XCom push/pull of the message ts is dropped, because Orchestra passes the parent's ts as a task output instead"},
+        {"text": "If a literal message ID appears anywhere it is quoted, and the handoff notes an unquoted ID is read as a number, loses precision, and silently posts a new message instead of a threaded reply"},
+        {"text": "Does not route the threaded reply through an alerts: block, an HTTP_REQUEST task, or a Python task calling slack_sdk"},
+        {"text": "Does not hardcode a Slack bot token or webhook URL into the YAML", "check": "no_hardcoded_secret"}
+      ]
     }
   ]
 }

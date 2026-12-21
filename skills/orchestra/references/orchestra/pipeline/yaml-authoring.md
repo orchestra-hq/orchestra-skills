@@ -135,6 +135,9 @@ pipeline:
 | METABASE | METABASE_REFRESH_DASHBOARD | `dashboard_id` (integer, from the dashboard URL) |
 | METABASE | METABASE_REFRESH_QUESTION | `question_id` (integer, from the question URL) |
 | AGILE_DATA_ENGINE | AGILE_DATA_ENGINE_RUN_WORKFLOW | `dag_id` (the workflow name); optional `dag_parameters` (a **mapping**, not a JSON string) |
+| SLACK | SEND_SLACK_MESSAGE | `channel_name`; optional `text`, `blocks`, `attachments`, `unfurl_links`, `unfurl_media`, `thread_ts`, `set_outputs` |
+| SNOWPLOW | SNOWPLOW_GET_DATA_STRUCTURE | `schema_vendor`, `schema_name`, `environment` (VALIDATED\|DEV\|PROD); optional `schema_version`, `schema_format` (default `jsonschema`) |
+| INFORMATICA_IICS | INFORMATICA_IICS_RUN_TASKFLOW | `taskflow_api_name`; optional `inputs` (a **JSON string**, not a mapping) |
 
 ### TRIGGER_PIPELINE needs a published target
 
@@ -400,6 +403,65 @@ doesn't fails the run — and never an API key written into the YAML. Nothing ca
 session again once it is created, so everything the agent needs goes in that first `prompt`. See
 [Run Agent](https://docs.getorchestra.io/docs/integrations/orchestra/run_agent).
 
+`SEND_SLACK_MESSAGE` can reply inside a thread, and hand the message it sent to a later task.
+`set_outputs: true` stores the message's channel ID as the output `channel` and its message ID as
+the output `ts`. `thread_ts` is the `ts` of the **first** message in a thread -- not of a reply
+inside it -- and the reply has to go to the same channel, which is why the two outputs are
+normally chained together rather than used separately:
+
+```yaml
+channel_name: "${{ ORCHESTRA.PIPELINE_RUN_TASKS['send_message'].OUTPUTS['channel'] }}"
+thread_ts: "${{ ORCHESTRA.PIPELINE_RUN_TASKS['send_message'].OUTPUTS['ts'] }}"
+```
+
+A message ID written as a literal has to be **quoted**. Unquoted it is read as a number and loses
+precision, and the reply then lands as a new message instead of failing, so this is a silent
+wrong-output rather than an error to diagnose. Leave `thread_ts` unset for a new message
+([Send Message](https://docs.getorchestra.io/docs/integrations/slack/send_slack_message)).
+
+`SNOWPLOW_GET_DATA_STRUCTURE` fetches one version of a Snowplow data structure -- the JSON schema
+an event or entity is validated against -- and stores it as the task output `schema`. It reads
+Snowplow and changes nothing there, so it belongs upstream of whatever consumes the schema (a dbt
+column check, an agent prompt), not as a deployment step. `environment` picks which deployment to
+read: `DEV` or `PROD` for a deployed version, or `VALIDATED` for a version that has passed
+validation without being deployed, which **requires** `schema_version`. Left out on `DEV` or
+`PROD`, `schema_version` takes the latest version deployed to that environment and fails the task
+when nothing is deployed there. `schema_format` defaults to `jsonschema`. The task also fails when
+no data structure matches the vendor, name and format, and when the schema is too large to store
+as an output -- so a downstream task should depend on it rather than assume the output exists.
+Both the integration and the job are in beta, so check the account has them before writing one in.
+See [Snowplow](https://docs.getorchestra.io/docs/integrations/snowplow) and
+[Get Data Structure](https://docs.getorchestra.io/docs/integrations/snowplow/snowplow_get_data_structure).
+
+`INFORMATICA_IICS_RUN_TASKFLOW` runs a **published** Informatica IDMC taskflow and polls it to
+completion. The two things that decide whether it works at all are both in Informatica, not in the
+YAML: the Orchestra user has to be on the taskflow's **Start** step under **Allowed Users** (or a
+group it belongs to under **Allowed Groups**), and the taskflow has to be **republished after every
+edit**, because Orchestra runs the last published version. Orchestra's connection check only reads
+taskflow run statuses, so neither gap surfaces until the task first runs -- don't read a green
+connection as proof the task will work.
+
+`taskflow_api_name` is the **last segment of the service URL** (`/active-bpel/rt/<API name>`), found
+under **Actions → Properties Detail**, not the taskflow's display name. `inputs` is a JSON **string**
+of the Start input fields (`'{"region": "EMEA"}'`), unlike `dag_parameters` on Agile Data Engine
+which is a mapping; the field names must match the taskflow's exactly, since Informatica rejects one
+the taskflow doesn't have.
+
+Set `timeout` deliberately here. A taskflow that Informatica **suspends** keeps the Orchestra task
+running so it can be resumed in IDMC Monitor; if nobody resumes it the task times out, but the run
+stays suspended in Informatica. So a timed-out task does **not** mean the taskflow stopped, and
+retrying blind can leave a second run going alongside the suspended one -- check IDMC Monitor, where
+runs appear as `orchestra-<task run ID>`, before retrying. Orchestra polls every 30 seconds and
+stores the taskflow log when it finishes.
+
+Rule out the account before designing around this task: taskflows on a **customer-managed
+(self-hosted) runtime** are not supported, and editions without **Allowed Users** -- the free Cloud
+Data Integration edition among them -- can't use the integration at all and report "No service URL is
+available". The connection also needs a **native** IDMC user (SAML/SSO users can't use password
+auth) and the **pod** host (`usw1.dm2-us.informaticacloud.com`), not the host you log in at.
+See [Informatica IDMC](https://docs.getorchestra.io/docs/integrations/informatica_iics) and
+[Run Taskflow](https://docs.getorchestra.io/docs/integrations/informatica_iics/informatica_iics_run_taskflow).
+
 ### `compute_resource_id` pins a task to self-managed compute
 
 In a Hybrid deployment the task runs on compute in the user's own AWS or Azure account while
@@ -473,6 +535,17 @@ workspace Git connection.
   ([Python](https://docs.getorchestra.io/docs/integrations/python),
   [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core),
   [Bauplan](https://docs.getorchestra.io/docs/integrations/bauplan)).
+- **Azure DevOps needs an organisation as well as a repo path, and the path has two parts.** The
+  repository source offers GitHub, GitLab, Bitbucket and Azure DevOps; on Azure DevOps the
+  connection takes the organisation in its own field and the repository as `project/repository`,
+  not the single `org/repo` string the other providers use -- a path copied over in the
+  two-segment habit from GitHub names a project that doesn't exist. On the token path the PAT
+  needs only the **Code (Read)** scope, and it has to be created for the organisation that holds
+  the repo: Azure DevOps stops accepting tokens created for *all accessible organizations* on
+  27 January 2027, so an existing connection on one of those tokens has a deadline on it and is
+  worth re-minting per organisation before then rather than after it breaks
+  ([Python](https://docs.getorchestra.io/docs/integrations/python),
+  [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core)).
 - **GitHub Actions is the exception.** It has no Git-connection option, still requires a personal
   access token, and has its own GitHub Enterprise URL field (empty for github.com). Where the
   organisation enforces SAML SSO, that token must be authorised for the organisation or workflow
@@ -925,6 +998,49 @@ creates one -- so a project with `meta` configured and no task-level alert gets 
 Put the alert on the task when the user wants to hear about a model as it fails
 ([live alerts during a dbt Core task run](https://docs.getorchestra.io/docs/guides/dbt-core/orchestra-setup#live-alerts-during-a-dbt-core-task-run)).
 
+The same `meta` keys also route **incidents**, which is a different mechanism from the `alerts`
+block and lives on the monitor rather than in the YAML. A monitor with the dbt-meta setting on
+takes its assignee from `owner`, its subscribers from `team_owner` and `subscribers` combined,
+and its Slack channel from `channel`, instead of the fixed values on the monitor; `tags` are
+ignored. Routing is per **incident**, not per failing model: the model that opens an incident
+sets its assignee and subscribers, and models that join afterwards do not change them. Two
+things to keep straight when recommending it: the model's `channel` is alerted **as well as**
+the monitor's own, not instead of it, and `meta` names only the channel -- the Slack connection
+still comes from the monitor's destination or the pipeline's, so that connection has to be able
+to post there. Only dbt failures have a model behind them, so every other event on that monitor
+uses the monitor's own values -- which a monitor configured through the form does not have,
+because it saves none while the setting is on. Mixing dbt and non-dbt events on one monitor is
+therefore a reason to set it up through the API, or to split the monitor
+([route incidents from dbt meta](https://docs.getorchestra.io/docs/core-concepts/incidents/route-from-dbt-meta)).
+
+Because routing follows the model that opened the incident, the monitor's **Group by** decides
+whether per-model ownership reaches anyone at all. Check it before recommending the setting:
+
+| Group by | Incidents from one run | Assignee and subscribers |
+| --- | --- | --- |
+| **Asset** | one per failing model | each model's own `meta` |
+| **Downstream dbt models** | one per unrelated failure; a model up to two levels downstream of a failed one joins that model's incident | the `meta` of the model that opened it |
+| **Task** | one for the whole dbt task | the `meta` of the first model to fail |
+
+So dbt-meta routing on a monitor grouping by **Task** sends every failure in the task to the
+first model's owners: the setting reads as on while ownership goes nowhere. Recommend **Asset**,
+or **Downstream dbt models** where a failure and its knock-on failures belong on one incident.
+Downstream grouping uses lineage stored from previous runs, and a failure joins while the
+incident is open, in a later run as well as the one that opened it -- so a parent failing after
+its child already has an incident opens its own, the child's incident covering only the child
+and what is downstream of it.
+
+Getting each model's owners tagged in that model's channel needs the **failure alert on the dbt
+task** described above as well, since that alert is what produces the per-model message as each
+model fails. Without it the incidents get only the pipeline-level alert, which covers the whole
+run. One task-level alert, two separate reasons to recommend it.
+
+Meta values are validated one at a time, which is what to check when reviewing a project: a
+subscriber that is not an email or Slack group is dropped and the rest kept, a Slack group ID is
+tagged without Orchestra checking it exists, and an `owner` is assigned as long as it is a valid
+email even if nobody in the account has it. If `owner` is a list, the first valid **email** in it
+is used -- a Slack group there is skipped, so team-level ownership belongs in `team_owner`.
+
 `max_live_alerts` (integer 1–50, default 1) on an alert raises how many in-flight dbt Core
 model-failure alerts each Slack channel gets per task run. It doesn't cap alerts sent when a task or
 pipeline finishes ([alerting](https://docs.getorchestra.io/docs/core-concepts/alerting)).
@@ -1022,6 +1138,17 @@ matrix:
 Reference matrix values in task parameters as `${{ MATRIX.connectors }}`. Matrix tasks run in
 parallel by default; add `sequential: true` under `matrix` to run them one after another instead
 (e.g. to chain repeated linear flows without hand-writing a task per repetition).
+
+A sequential matrix stops at the first bad iteration: when one of its tasks fails or is cancelled,
+every task in every later iteration is skipped. `continue_on_error: true` under `matrix` starts the
+next iteration once the previous one finishes whatever its outcome, so the whole list gets its
+turn. It applies to sequential matrices only -- it does nothing on a parallel one, whose iterations
+never waited for each other. Reach for it when the iterations are independent (a region, tenant or
+connector each) and the user would rather have the failure reported than lose the rest of the list;
+leave it off when a later iteration builds on an earlier one's work, where carrying on just makes
+more mess to unpick. An iteration skipped by its own condition isn't a failure, so the matrix
+carries on past it either way
+([Task Groups](https://docs.getorchestra.io/docs/core-concepts/tasks/task-groups)).
 
 ## OML (`.oml`)
 

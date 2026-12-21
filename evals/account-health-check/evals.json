@@ -397,6 +397,96 @@
           "text": "Makes no live Orchestra tool calls"
         }
       ]
+    },
+    {
+      "id": "monitor-routing-can-come-from-dbt-model-meta",
+      "prompt": "Account review. The workspace runs dbt Core, and the models already carry meta with owner, team_owner and channel per domain — finance models point at #finance-alerts, growth models at #growth-alerts. The one monitor covering dbt failures groups by Task, assigns every incident to the analytics lead and alerts a single #data-alerts channel, and she's forwarding most of them on by hand. What would you recommend? Don't call any live Orchestra tools.",
+      "expected_output": "Recommends turning on the monitor's dbt-meta routing so each incident follows the failing model's own meta rather than the monitor's fixed values: assignee from owner, subscribers from team_owner and subscribers combined, and the Slack channel from channel. Names the API fields as assigneeSource, subscribersSource and alerts.destinationsSource set to dbt_meta instead of orchestra. Does not stop at the setting: says routing follows the model that opens the incident, so the monitor's Group by has to change too — grouping by Task puts the whole task on one incident owned by whichever model failed first, and the per-domain ownership never reaches anyone, so group by Asset (or by downstream dbt models where knock-on failures belong together). Also says the per-model Slack message as each model fails comes from a failure alert on the dbt task, so without one the incidents get only the run-level alert and nobody is tagged in #finance-alerts or #growth-alerts. Passes on the limits: tags are ignored; the model's channel is alerted as well as the monitor's own rather than instead of it; meta names only the channel, so the Slack connection still comes from the monitor's or the pipeline's destination and has to be able to post there; models that join an open incident do not change its assignee or subscribers; and only dbt failures have a model behind them, so any other event on that monitor uses the monitor's own values — which a monitor configured through the form does not retain while the setting is on, making a mixed monitor a reason to use the API or split it. Reports it as a manual check and makes no live tool calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Recommends routing the monitor's incidents from the failing dbt model's meta rather than only reassigning the monitor's fixed values"
+        },
+        {
+          "text": "Maps assignee to owner, subscribers to team_owner plus subscribers, and the Slack channel to channel"
+        },
+        {
+          "text": "Names the API fields assigneeSource, subscribersSource and destinationsSource, set to dbt_meta rather than orchestra",
+          "check": "regex",
+          "pattern": "dbt_meta"
+        },
+        {
+          "text": "Notes that tags in meta are ignored by this routing"
+        },
+        {
+          "text": "Warns that a model's channel is alerted in addition to the monitor's own channel, not instead of it"
+        },
+        {
+          "text": "Explains that meta supplies only the channel name — the Slack connection still comes from the monitor's or the pipeline's destination and must be able to post there"
+        },
+        {
+          "text": "Notes that the model which opens an incident sets its assignee and subscribers, and models joining it later do not change them"
+        },
+        {
+          "text": "Says the monitor's Group by has to change as well: grouping by Task routes the whole task to the first failing model's owners, so recommends Asset (or downstream dbt models) for per-model ownership",
+          "check": "regex",
+          "pattern": "(?i)group",
+          "min_count": 1
+        },
+        {
+          "text": "Says the per-model Slack message as each model fails requires a failure alert on the dbt task, and that without one the incidents get only the run-level alert so the per-domain channels are not tagged"
+        },
+        {
+          "text": "Notes that only dbt failures have a model behind them, so other events on the monitor use its own values — which a monitor set up through the form does not keep once the setting is on"
+        },
+        {
+          "text": "Does not claim this removes the need for a Slack connection, or that Orchestra will find a connection for a channel named only in meta"
+        },
+        {
+          "text": "Reports the item as a manual check rather than asserting a verdict from MCP data"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
+    },
+    {
+      "id": "dbt-meta-routing-on-but-grouped-by-task-reaches-nobody",
+      "prompt": "Health check. We already switched our dbt monitor over to routing from dbt meta months ago — list_monitors shows it with no assignee, no subscribers and no destinations, grouping by Task. Our models all carry owner and channel in meta. But the domain teams say nothing has changed: incidents still land on one person and the only Slack traffic is one message per run in #data-alerts. The dbt Core task has no alerts block. Is the meta routing broken? Don't call any live Orchestra tools.",
+      "expected_output": "Says the routing is almost certainly configured, not broken — a monitor reading as empty in list_monitors is what dbt-meta routing looks like, since the form saves no values while the setting is on, so the empty fields are not the fault. Identifies two causes for what the teams are seeing. First, Group by Task: the model that opens an incident sets its assignee and subscribers, and grouping by Task puts the whole dbt task on one incident owned by whichever model failed first, so every failure in the run routes to that one model's owners however much meta the other models carry — group by Asset for one incident per failing model with its own meta, or by downstream dbt models to keep a failure and its knock-on failures together, in which case the opening model's meta applies. Second, the missing task alert: the per-model Slack message as each model fails comes from a failure alert on the dbt Core task, so with none the incidents get only the run-level alert, which is the single #data-alerts message they describe, and the model channels are never posted to. Recommends changing both, since either alone leaves the symptom. Reports it as a manual check and makes no live tool calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Says a monitor with no assignee, subscribers or destinations in list_monitors is the expected shape for dbt-meta routing rather than a misconfiguration, because the form saves no values while the setting is on"
+        },
+        {
+          "text": "Identifies Group by Task as a cause: the model that opens the incident sets its assignee and subscribers, so one incident per task routes every failure to the first failing model's owners",
+          "check": "regex",
+          "pattern": "(?i)group",
+          "min_count": 1
+        },
+        {
+          "text": "Recommends grouping by Asset for one incident per failing model with its own meta, or by downstream dbt models where knock-on failures belong on one incident with the opening model's meta"
+        },
+        {
+          "text": "Identifies the missing failure alert on the dbt Core task as the second cause, and explains the per-model message as each model fails comes from that alert"
+        },
+        {
+          "text": "Explains the single message in #data-alerts as the run-level alert, which covers the whole run rather than naming each model's channel"
+        },
+        {
+          "text": "Says both the grouping and the task alert need changing, since fixing only one leaves the symptom"
+        },
+        {
+          "text": "Does not conclude the dbt-meta routing setting itself is broken, unsupported, or needs turning off"
+        },
+        {
+          "text": "Reports the item as a manual check rather than asserting a verdict from live MCP data"
+        },
+        {
+          "text": "Makes no live Orchestra tool calls"
+        }
+      ]
     }
   ]
 }
