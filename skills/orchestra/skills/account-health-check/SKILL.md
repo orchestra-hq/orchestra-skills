@@ -63,6 +63,7 @@ matrix:
     connectors: [conn_1, conn_2, conn_3]
 # reference as ${{ MATRIX.connectors }}
 ```
+Where a matrix already exists, check it sets `max_parallel` on purpose — a matrix with none feeding a rate-limited integration (an API, a SaaS sync) will hit limits.
 → [MetaEngine Tasks](https://docs.getorchestra.io/docs/core-concepts/tasks/metaengine)
 
 ### E. Metadata / lineage enabled (dbt, dbt Cloud, Coalesce)
@@ -123,17 +124,41 @@ Where you can read them:
 3. **Compare** — flag admin or owner roles (`ACCOUNTADMIN`, `SYSADMIN`, project Owner/Editor, workspace admin), write or DDL grants on a connection that only reads or only triggers jobs, account- or project-wide grants where one schema is used, and one powerful credential shared across dev and prod.
 Reading grants is the only thing to run in the source system; never test a permission by trying it. Report the connection, what it needs, what it has beyond that, and the narrower role to move to. → [Security & Data Protection](https://docs.getorchestra.io/docs/deployment-options/security)
 
-### M. Other helpful checks (opportunistic)
+### M. Pipeline concurrency
+**Rule:** a pipeline whose runs must not overlap sets `configuration.concurrency.max_active`, with an `on_limit` that matches what a delayed run is worth.
+Flag frequently scheduled or sensor/webhook-triggered pipelines with no limit, or overlapping RUNNING windows in `list_pipeline_runs`. Flag too a limit left on the default `on_limit: SKIP` where each run carries distinct work: a blocked run is created as SKIPPED, not failed, so an event-driven pipeline silently loses that event's work. Recommend `QUEUE` where each trigger does distinct work, `QUEUE_LATEST` where only the latest state matters (and on frequent crons), `SKIP` only where a delayed run is redundant. Queued runs expire as SKIPPED after 24 hours, so a queue that's always full means the limit is too low. → [Pipeline runs](https://docs.getorchestra.io/docs/core-concepts/pipelines/pipeline-runs#what-happens-when-the-concurrency-limit-is-reached)
+
+### N. One pipeline per process, parameterised
+**Rule:** one pipeline per process, reused across environments, with variation in `${{ ENV.* }}`, `${{ inputs.* }}` and conditions rather than copies.
+Flag near-duplicate pipelines differing only by an environment suffix (`_dev`, `_staging`, `_prod`) or one hardcoded value; environment-specific values (warehouse, schema) inline in task params; and hardcoded dates or parameters that should be inputs (e.g. for backfills). Recommend environment overlays and inputs; the `merge-duplicate-pipelines` skill does the merge. → [Environments](https://docs.getorchestra.io/docs/core-concepts/environments) · [Inputs](https://docs.getorchestra.io/docs/core-concepts/variables/inputs)
+
+### O. Environments
+**Rule:** at least a dev and a prod environment (plus staging where CI/CD runs), differing in their connections, not in orchestration logic.
+From `list_environments`, flag a workspace with only one. → [Environments](https://docs.getorchestra.io/docs/core-concepts/environments)
+
+### P. Webhook alert destinations
+**Rule:** webhook destinations use authentication (Basic, Bearer or Custom Header) over `https://`.
+Flag `No Authentication`, and any `http://` base URL — Orchestra won't redirect `https://` down to `http://`, so that endpoint never gets the alert. A saved webhook connection proves nothing: Orchestra doesn't call the URL until an alert fires, so a connection that isn't `Failed` may never have delivered. Ask whether a real alert has ever landed there. → [Webhook alerts](https://docs.getorchestra.io/docs/core-concepts/alerting/webhook)
+
+### Q. Stale assets
+**Rule:** assets are maintained by work Orchestra runs.
+From `list_assets`, report the share of assets with no operation in the last 7 days (confirm with `list_operations`), as a % of all assets; note if you only saw one page. Recommend bringing the work behind them under a pipeline. → [Assets](https://docs.getorchestra.io/docs/core-concepts/assets)
+
+### R. Other helpful checks (opportunistic)
 - **Schedules & timezones**: pipelines with no schedule and no webhook/trigger may be orphaned; cron should be Quartz 6-field.
 - **No-PR / direct-to-main**: git-backed pipelines without CI (Slim CI) — point to the `orchestra-dbt-slim-ci-setup` skill.
 - **Reliability**: from `list_task_runs`, flag tasks with a high recent failure rate or frequent timeouts (candidates for retries/compute bump).
 - **Approval gates** on production-writing/destructive steps.
+- **Nesting**: chains of triggered pipelines more than one level deep (from check I's pipeline references) → flatten with MetaEngine or single-layer triggers.
+- **Sensors over cron**: high-frequency crons, or many runs in `list_pipeline_runs` that do no work, where a sensor would fit.
+- **Branch conditions**: where pipelines branch, a condition on an upstream status should allow `SKIPPED` as well as `SUCCEEDED`.
+- **Skipped refreshes**: dbt running every day with no weekend skip and no state orchestration.
 
 ## 3. Severity
 
-- **High** — security or data-loss risk, or a clear reliability hazard: literal secrets, unresolved references, production pipelines not git-backed, no failure alerting on live pipelines, admin-level credentials.
-- **Medium** — cost, maintainability or governance drift: repeated tasks instead of MetaEngine, metadata off, unused connections, unused pipelines still scheduled.
-- **Low** — polish: opportunistic checks (M), idle paused pipelines, hybrid fit.
+- **High** — security or data-loss risk, or a clear reliability hazard: literal secrets, unresolved references, production pipelines not git-backed, no failure alerting on live pipelines, admin-level credentials, missing or wrong concurrency (M).
+- **Medium** — cost, maintainability or governance drift: repeated tasks instead of MetaEngine, metadata off, unused connections, unused pipelines still scheduled, duplicated pipelines (N), insecure webhooks (P).
+- **Low** — polish: opportunistic checks (R), idle paused pipelines, hybrid fit, environments (O), stale assets (Q).
 
 Calibrate to impact; don't bury a High under a pile of Lows.
 
@@ -170,6 +195,11 @@ Score: <NN>/100 — <band>  (<a>/<b> checks assessed; Provisional if low coverag
 | Unused pipelines            |        | 7 idle > 30 days (2 still scheduled) |
 | Unused connections          |        | 3 referenced by nothing |
 | Credential permissions      |        | 1 admin role / not assessed |
+| Concurrency                 |        | 2 event-driven pipelines on SKIP |
+| One pipeline per process    |        | 3 per-environment copies |
+| Environments                |        | dev + prod |
+| Webhook destinations        |        | 1 unauthenticated |
+| Stale assets                |        | 18% idle > 7 days |
 
 ### Top recommendations (priority order)
 1. <highest-impact gap> — <one line> → <doc link>
@@ -180,6 +210,9 @@ Score: <NN>/100 — <band>  (<a>/<b> checks assessed; Provisional if low coverag
 - [ ] IP restrictions
 - [ ] API-key rotation
 - [ ] Secrets-manager backend
+- [ ] Production connections use dedicated service accounts, not personal users
+- [ ] People's MCP clients, CLI and scripts use their own user API keys, not a shared workspace key (workspace-key actions aren't in the audit trail)
+- [ ] Orchestra IPs allow-listed on sources, or private connections
 - [ ] Source tools (Fivetran, Airbyte, …) actually paused at the source for paused pipelines
 ```
 
