@@ -301,14 +301,24 @@ reaches incidents that monitor opens afterwards, not ones already open, and Orch
 only the format of the mention, not that the group exists, so a mistyped ID silently tags
 nobody while the alert still sends. Non-Slack destinations ignore groups. Where the workspace
 runs dbt and the models already record ownership, raise the alternative rather than only the
-missing assignee: a monitor can take its assignee from each failing model's `meta.owner`, its
+missing assignee: a monitor can take its assignee from the failing model's `meta.owner`, its
 subscribers from `team_owner` plus `subscribers`, and its Slack channel from `channel`, so
 ownership is maintained in the dbt project instead of per monitor. Through the API that is
 `assigneeSource`, `subscribersSource` and `alerts.destinationsSource` set to `dbt_meta` rather
 than `orchestra`, so a monitor reading as empty in `list_monitors` may be routing from meta and
-not misconfigured at all -- check the sources before flagging it. Only dbt Core and dbt Cloud
-failures have a model behind them, so a monitor that also claims other events still needs its own
-values for those. Docs: `/docs/core-concepts/incidents/monitors`,
+not misconfigured at all -- check the sources before flagging it. Two conditions decide whether
+that routing does anything, and both are worth checking on a monitor that already has it on,
+not only on one being recommended it. First, **Group by**: the model that opens an
+incident sets its assignee and subscribers, so grouping by **Task** puts the whole task on one
+incident owned by whichever model failed first, and per-model ownership never reaches anyone --
+group by **Asset**, or **Downstream dbt models** where knock-on failures belong together.
+Second, the per-model Slack message as each model fails comes from a failure alert on the **dbt
+task**; with no task-level alert the incidents get only the run-level one, so owners are
+recorded on the incident but nobody is tagged in their own channel. A monitor with meta routing
+on, grouping by task, and no task alert is the common version of this -- it reads as configured
+and behaves like the fixed-assignee monitor it replaced. Only dbt failures have a model behind
+them, so a monitor that also claims other events still needs its own values for those.
+Docs: `/docs/core-concepts/incidents/monitors`,
 `/docs/core-concepts/incidents/alerts`, `/docs/core-concepts/incidents/route-from-dbt-meta`.
 
 **5.10 Auto-resolve on success is on, and read with its timing in mind** — *Low*

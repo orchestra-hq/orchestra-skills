@@ -1001,16 +1001,45 @@ Put the alert on the task when the user wants to hear about a model as it fails
 The same `meta` keys also route **incidents**, which is a different mechanism from the `alerts`
 block and lives on the monitor rather than in the YAML. A monitor with the dbt-meta setting on
 takes its assignee from `owner`, its subscribers from `team_owner` and `subscribers` combined,
-and its Slack channel from `channel`, per failing model, instead of the fixed values on the
-monitor; `tags` are ignored. Two things to keep straight when recommending it: the model's
-`channel` is alerted **as well as** the monitor's own, not instead of it, and `meta` names only
-the channel -- the Slack connection still comes from the monitor's destination or the pipeline's,
-so that connection has to be able to post there. Routing is fixed when the incident opens, and
-only dbt Core and dbt Cloud failures have a model behind them, so every other event on that
-monitor uses the monitor's own values -- which a monitor configured through the form does not
-have, because it saves none while the setting is on. Mixing dbt and non-dbt events on one monitor
-is therefore a reason to set it up through the API, or to split the monitor
+and its Slack channel from `channel`, instead of the fixed values on the monitor; `tags` are
+ignored. Routing is per **incident**, not per failing model: the model that opens an incident
+sets its assignee and subscribers, and models that join afterwards do not change them. Two
+things to keep straight when recommending it: the model's `channel` is alerted **as well as**
+the monitor's own, not instead of it, and `meta` names only the channel -- the Slack connection
+still comes from the monitor's destination or the pipeline's, so that connection has to be able
+to post there. Only dbt failures have a model behind them, so every other event on that monitor
+uses the monitor's own values -- which a monitor configured through the form does not have,
+because it saves none while the setting is on. Mixing dbt and non-dbt events on one monitor is
+therefore a reason to set it up through the API, or to split the monitor
 ([route incidents from dbt meta](https://docs.getorchestra.io/docs/core-concepts/incidents/route-from-dbt-meta)).
+
+Because routing follows the model that opened the incident, the monitor's **Group by** decides
+whether per-model ownership reaches anyone at all. Check it before recommending the setting:
+
+| Group by | Incidents from one run | Assignee and subscribers |
+| --- | --- | --- |
+| **Asset** | one per failing model | each model's own `meta` |
+| **Downstream dbt models** | one per unrelated failure; a model up to two levels downstream of a failed one joins that model's incident | the `meta` of the model that opened it |
+| **Task** | one for the whole dbt task | the `meta` of the first model to fail |
+
+So dbt-meta routing on a monitor grouping by **Task** sends every failure in the task to the
+first model's owners: the setting reads as on while ownership goes nowhere. Recommend **Asset**,
+or **Downstream dbt models** where a failure and its knock-on failures belong on one incident.
+Downstream grouping uses lineage stored from previous runs, and a failure joins while the
+incident is open, in a later run as well as the one that opened it -- so a parent failing after
+its child already has an incident opens its own, the child's incident covering only the child
+and what is downstream of it.
+
+Getting each model's owners tagged in that model's channel needs the **failure alert on the dbt
+task** described above as well, since that alert is what produces the per-model message as each
+model fails. Without it the incidents get only the pipeline-level alert, which covers the whole
+run. One task-level alert, two separate reasons to recommend it.
+
+Meta values are validated one at a time, which is what to check when reviewing a project: a
+subscriber that is not an email or Slack group is dropped and the rest kept, a Slack group ID is
+tagged without Orchestra checking it exists, and an `owner` is assigned as long as it is a valid
+email even if nobody in the account has it. If `owner` is a list, the first valid **email** in it
+is used -- a Slack group there is skipped, so team-level ownership belongs in `team_owner`.
 
 `max_live_alerts` (integer 1–50, default 1) on an alert raises how many in-flight dbt Core
 model-failure alerts each Slack channel gets per task run. It doesn't cap alerts sent when a task or
