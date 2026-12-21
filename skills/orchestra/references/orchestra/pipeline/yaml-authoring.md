@@ -1110,6 +1110,17 @@ Reference matrix values in task parameters as `${{ MATRIX.connectors }}`. Matrix
 parallel by default; add `sequential: true` under `matrix` to run them one after another instead
 (e.g. to chain repeated linear flows without hand-writing a task per repetition).
 
+A sequential matrix stops at the first bad iteration: when one of its tasks fails or is cancelled,
+every task in every later iteration is skipped. `continue_on_error: true` under `matrix` starts the
+next iteration once the previous one finishes whatever its outcome, so the whole list gets its
+turn. It applies to sequential matrices only -- it does nothing on a parallel one, whose iterations
+never waited for each other. Reach for it when the iterations are independent (a region, tenant or
+connector each) and the user would rather have the failure reported than lose the rest of the list;
+leave it off when a later iteration builds on an earlier one's work, where carrying on just makes
+more mess to unpick. An iteration skipped by its own condition isn't a failure, so the matrix
+carries on past it either way
+([Task Groups](https://docs.getorchestra.io/docs/core-concepts/tasks/task-groups)).
+
 ## OML (`.oml`)
 
 [OML](https://docs.getorchestra.io/docs/core-concepts/pipelines/oml) is Orchestra's recommended

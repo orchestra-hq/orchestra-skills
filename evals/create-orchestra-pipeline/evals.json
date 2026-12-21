@@ -1935,6 +1935,54 @@
           "text": "Does not present a passing connection check as proof the task can run the taskflow"
         }
       ]
+    },
+    {
+      "id": "sequential-matrix-continue-on-error-after-a-failed-iteration",
+      "prompt": "Our pipeline.yml has a Task Group that runs the same Python warehouse-refresh task once per region, one region at a time so we don't blow the warehouse concurrency limit. Last night eu-west-1 failed and ap-southeast-2 and us-west-2 never ran at all, which we only found out this morning. The regions are independent of each other. Make it so one bad region doesn't cost us the rest, and don't deploy it.",
+      "expected_output": "The matrix block keeps sequential: true (the concurrency limit is the reason it is sequential) and gains continue_on_error: true, so a failed or cancelled iteration no longer skips the ones after it. Should explain that skipping the later regions was the default behaviour rather than a bug, that continue_on_error applies to sequential matrices only and does nothing on a parallel matrix, and that it does not make the failure go away — eu-west-1 still fails and still needs diagnosing and alerting on. Should not propose dropping sequential: true to fix it, which would run the regions in parallel and reintroduce the concurrency problem the user described.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "The matrix block sets continue_on_error: true",
+          "check": "regex",
+          "pattern": "continue_on_error:\\s*true",
+          "min_count": 1
+        },
+        {
+          "text": "continue_on_error is set under the matrix block, alongside the matrix's own keys, not as a task-level or pipeline-level field",
+          "check": "regex",
+          "pattern": "matrix:[\\s\\S]{0,400}?continue_on_error:",
+          "min_count": 1
+        },
+        {
+          "text": "sequential: true is kept — the regions must still run one at a time because of the warehouse concurrency limit the user described",
+          "check": "regex",
+          "pattern": "sequential:\\s*true",
+          "min_count": 1
+        },
+        {
+          "text": "Does not propose removing sequential: true, or switching the matrix to parallel (or using max_parallel to widen it), as the way to stop later iterations being skipped — that would undo the concurrency limit that is the reason the matrix is sequential"
+        },
+        {
+          "text": "Explains that the later regions being skipped was the documented default for a sequential matrix after a failed or cancelled iteration, not a misconfiguration or a bug in the pipeline"
+        },
+        {
+          "text": "Says continue_on_error applies to sequential matrices only and has no effect on a matrix whose iterations run in parallel"
+        },
+        {
+          "text": "Makes clear this changes only what happens to the remaining iterations — the failing region still fails, so it still needs diagnosing, and the setting is not a substitute for an alert on the failure"
+        }
+      ]
     }
   ]
 }

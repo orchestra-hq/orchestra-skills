@@ -62,7 +62,14 @@ infrastructure issues unless the failure is clearly misconfiguration in version-
 pipeline YAML or application code.
 
 **SKIPPED tasks:** Downstream tasks skipped after an upstream failure are symptoms, not
-separate root causes — diagnose the first failed task in the run.
+separate root causes — diagnose the first failed task in the run. A run of skipped iterations in
+a sequential matrix [Task Group](https://docs.getorchestra.io/docs/core-concepts/tasks/task-groups)
+is the same story told at a larger scale: "Task skipped because an earlier iteration of the matrix
+failed" is the default behaviour, not a fault of its own, so find the iteration that actually
+failed and diagnose that. Don't report the untouched iterations as a second problem. If the user's
+complaint is that one bad region or tenant cost them the rest of the list, the answer is
+`continue_on_error: true` under `matrix` — a change to how the matrix handles a failure, not a fix
+for the failure itself, so it is worth raising alongside the root cause rather than instead of it.
 
 ---
 
