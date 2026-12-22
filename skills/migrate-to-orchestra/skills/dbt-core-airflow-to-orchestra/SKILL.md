@@ -79,7 +79,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the Airflow tasks** — find all `BashOperator` or `SSHOperator` tasks running `dbt` commands. If using Cosmos, find the `DbtTaskGroup`.
-2. **Create/verify the Orchestra dbt Core connection** — in Orchestra Settings → Connections, create a *dbt Core* connection pointing to your Git repository (URL, branch, folder path) and your data warehouse credentials (via `profiles.yml` equivalent, or by linking an existing warehouse connection — see below). This is also where `package_manager` gets confirmed — see step 3.
+2. **Create/verify the Orchestra dbt Core connection** — in Orchestra under Connections → Integrations, create a *dbt Core* connection pointing to your Git repository (URL, branch, folder path) and your data warehouse credentials (via `profiles.yml` equivalent, or by linking an existing warehouse connection — see below). This is also where `package_manager` gets confirmed — see step 3.
 3. **Determine `package_manager`** — infer it from visible signals (lockfile/manifest in the repo, or an explicit `poetry run`/`uv run` invocation). If the source gives no such signal, don't silently default to `PIP`: add a `# MANUAL:` comment on the `package_manager` line so it surfaces in the migration checklist for the user to confirm/select when they set up the dbt Core connection.
 4. **Carry over `--project-dir`** — if the source passes `--project-dir <path>` or `cd`s into a subdirectory before running dbt, set `parameters.project_dir` to that path. Leave it `null` if the dbt project is at the repo root.
 5. **Consolidate commands** — collect the ordered dbt commands into a single semicolon-separated string for `parameters.commands`.

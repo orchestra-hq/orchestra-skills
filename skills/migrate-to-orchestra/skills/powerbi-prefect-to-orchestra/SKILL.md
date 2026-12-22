@@ -58,7 +58,7 @@ tags: []
 - [ ] Identify whether the task's REST call targets `.../datasets/{id}/refreshes` (→ `POWER_BI_REFRESH_DATASET`) or `.../dataflows/{id}/refreshes` (→ `POWER_BI_REFRESH_DATAFLOW`)
 - [ ] Extract the dataset/dataflow ID and the workspace (`group_id`) from the URL, function arguments, or environment variables
 - [ ] Extract any explicit refresh type (`"type": "Full"`, etc.) from the request body — map to `refresh_type`; otherwise leave `null`
-- [ ] Create an Orchestra Power BI connection via Settings → Connections → Power BI, using the same Azure service-principal credentials (`tenant_id`, `client_id`, `client_secret`) the `msal` call used
+- [ ] Create an Orchestra Power BI connection via Connections → Integrations → Power BI, using the same Azure service-principal credentials (`tenant_id`, `client_id`, `client_secret`) the `msal` call used
 - [ ] Note the connection name assigned by Orchestra (e.g. `power_bi_prod_12345`)
 - [ ] Write the Orchestra task YAML using the structure above
 - [ ] Delete the Prefect `@task` function, its polling loop, and any `msal`/`requests` imports no longer needed

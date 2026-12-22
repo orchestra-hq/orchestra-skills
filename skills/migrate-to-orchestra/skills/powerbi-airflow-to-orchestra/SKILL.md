@@ -62,7 +62,7 @@ Dataflow refresh:
 ## Conversion Steps
 
 1. **Identify the Airflow task** — locate `PowerBIDatasetRefreshOperator`. Note `conn_id`, `dataset_id`, and `group_id`.
-2. **Create/verify the Orchestra connection** — Settings → Connections → Power BI. Power BI's API is gated behind an Azure AD service principal (tenant ID, client/application ID, client secret) with Power BI API permissions — the same credential shape as the `Azure` connection type described in `airflow-connections-to-orchestra` (tenant, client ID, client secret), just scoped to Power BI. Reuse that pattern rather than a database-style connection.
+2. **Create/verify the Orchestra connection** — Connections → Integrations → Power BI. Power BI's API is gated behind an Azure AD service principal (tenant ID, client/application ID, client secret) with Power BI API permissions — the same credential shape as the `Azure` connection type described in `airflow-connections-to-orchestra` (tenant, client ID, client secret), just scoped to Power BI. Reuse that pattern rather than a database-style connection.
 3. **Replace operator with task block** — use the dataset YAML above; rename `group_id` → `workspace_id`.
 4. **Check for a hand-rolled dataflow refresh** — if the DAG separately calls the Power BI REST API for a dataflow (not a dataset), convert that task to `POWER_BI_REFRESH_DATAFLOW` with `dataflow_id` instead of `dataset_id`.
 5. **Wire dependencies** — convert `>>` chains to `depends_on:`.

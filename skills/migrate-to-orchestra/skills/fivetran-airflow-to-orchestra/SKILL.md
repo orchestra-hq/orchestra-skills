@@ -43,7 +43,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the Airflow task** — locate `FivetranOperator`. Note `connector_id` and `fivetran_conn_id`.
-2. **Verify/create the Orchestra connection** — in Orchestra Settings → Connections, confirm a *Fivetran* connection exists with your API key and secret. Note its name.
+2. **Verify/create the Orchestra connection** — in Orchestra under Connections → Integrations, confirm a *Fivetran* connection exists with your API key and secret. Note its name.
 3. **Replace operator with task block** — use the YAML above.
 4. **Drop any paired `FivetranSensor`** — Orchestra's sync task already polls.
 5. **Wire dependencies** — convert `>>` chains to `depends_on:`.

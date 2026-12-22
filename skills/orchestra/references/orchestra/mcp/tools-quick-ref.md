@@ -233,7 +233,7 @@ Returns the Orchestra lineage URL for a pipeline run.
 ### Integration connections — `list_integration_connections`, `get_integration_connection`, `create_integration_connection`, `update_integration_connection`, `delete_integration_connection`
 Connections are managed through the API and MCP as well as the Orchestra UI, so a workspace's
 connections can be read, created and maintained from a script, a CI job or an agent rather than
-clicked through Settings → Connections. Three things this changes in practice:
+clicked through Connections → Integrations. Three things this changes in practice:
 
 - **Don't ask a user to read a connection id out of the UI.** `list_integration_connections`
   returns every connection with its `connectionId` — the `descriptive_name_NNNNN` value that
@@ -299,7 +299,7 @@ Docs: https://docs.getorchestra.io/docs/core-concepts/tasks/connections#can-i-ma
   it is revoked when its owner loses access to the workspace or leaves the organisation. So a
   credential that worked yesterday can start failing authentication with nothing else changed:
   don't read that as an Orchestra outage and don't retry it. Say the key needs replacing, and
-  that its owner manages it under Settings → Security. See
+  that its owner manages it under Settings → Personal → Personal API keys. See
   [User API Keys](https://docs.getorchestra.io/docs/organisation-settings/user-api-keys).
 - A **service account** key is the third option, and the one for shared automation: a CI
   pipeline, a deployed script, an MCP connection a team shares. It has permissions of its own
