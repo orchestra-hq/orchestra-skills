@@ -572,6 +572,26 @@ part-way through. The integration is in beta and may not be enabled on an accoun
 [Azure](https://docs.getorchestra.io/docs/integrations/azure) and
 [linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections).
 
+### A linked Secret connection exports its keys verbatim, and a clash blocks the run
+
+A **Secret** connection holds arbitrary key/value pairs for a credential that has no integration
+of its own. It is `SECRET` in `IntegrationsEnum` with no `integration_job`, so it is something a
+task links, never something a task runs, the same shape as `AWS_SECRETS_MANAGER` and
+`AZURE_KEY_VAULT`. It is
+the second exception to `<INTEGRATION>__<CONNECTION_ID>__<FIELD>`: each of its keys becomes an
+environment variable of exactly that name, with no integration or connection-ID prefix, and every
+value is masked in task logs the way an integration's secret fields are.
+
+Because those names carry no connection ID, they are in practice the only linked-connection
+variables that can collide -- and a collision is fatal rather than silent: **two linked
+connections that set the same variable stop the task from starting**, so the run fails before any
+code executes. That is the opposite failure mode to a deleted or undecryptable linked connection,
+which is skipped and simply leaves its variables unset. Name a Secret connection's keys
+specifically enough to stay unique across every connection linked to the same task, and don't
+reuse a key name to override another connection's value. See
+[linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections)
+(same section on [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections)).
+
 ## Optional `configuration:` block (retries/timeout/concurrency)
 
 ```yaml

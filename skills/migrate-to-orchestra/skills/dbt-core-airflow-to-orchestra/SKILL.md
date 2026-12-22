@@ -149,6 +149,7 @@ my_project:
 - A Snowflake connection using key-pair auth exports `SNOWFLAKE__PROD_12345__SNOWFLAKE_PRIVATE_KEY` instead of a password — check the integration's field IDs rather than assuming `password`.
 - A linked connection that has been deleted, or whose credentials can't be decrypted, is **skipped silently** — its variables are simply absent, so don't write a profile that assumes one is set.
 - Linking is also what opens an approved [private connection](https://docs.getorchestra.io/docs/deployment-options/private-connections) for a task on Orchestra-hosted compute; private connections are not opened for connections that aren't linked.
+- A **Secret** connection is the exception to the naming rule above: it holds arbitrary key/value pairs for a credential with no integration of its own, and exports each key under **exactly that name**, so `profiles.yml` reads it as `{{ env_var('MY_KEY') }}` with no prefix. Keep those key names unique across every connection linked to the dbt Core connection — **two linked connections that set the same variable stop the task from starting**, before dbt runs at all, rather than one value quietly winning.
 
 Full reference: [Linked connections](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections).
 
