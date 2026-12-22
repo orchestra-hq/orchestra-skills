@@ -6,7 +6,7 @@ Grouped by concern. Paths below are relative to `references/orchestra/` in this 
 
 | File | Purpose |
 |------|---------|
-| `pipeline/yaml-authoring.md` | Schema, integrations, variables, validation (`create-orchestra-pipeline`) |
+| `pipeline/yaml-authoring.md` | Schema, integrations, variables, validation (`edit-orchestra-pipeline`) |
 | `pipeline/examples.md` | Multi-stage pipeline patterns (warehouse → LLM → messaging, agents) |
 | `pipeline/diagnosis-patterns.md` | Classify failures by integration and log signals |
 | `pipeline/remediation-playbooks.md` | Action paths by error category |
