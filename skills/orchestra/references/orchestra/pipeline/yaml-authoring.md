@@ -1,7 +1,7 @@
 # Orchestra pipeline YAML authoring
 
 Schema reference for creating and editing Orchestra pipeline definitions (`version: v1`).
-Use with the `create-orchestra-pipeline` skill and the tooling in [Validation](#validation).
+Use with the `edit-orchestra-pipeline` skill and the tooling in [Validation](#validation).
 
 Official docs: [docs.getorchestra.io](https://docs.getorchestra.io).
 

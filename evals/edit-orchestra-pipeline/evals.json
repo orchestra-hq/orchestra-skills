@@ -1,5 +1,5 @@
 {
-  "skill_name": "create-orchestra-pipeline",
+  "skill_name": "edit-orchestra-pipeline",
   "description": "Given a plain-language request, the skill should author (or edit) an Orchestra v1 pipeline YAML that matches the request -- including, where asked, an `anomalies` block at the correct level (pipeline/task/operation) with the correct type, threshold, and destinations, per the anomaly detection section of yaml-authoring.md.",
   "output_file": "pipeline.yml",
   "evals": [
