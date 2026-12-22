@@ -37,7 +37,7 @@ to gather run data — never estimate or guess durations or costs.
    without being anomalous (e.g. a large but expected daily job). Call out
    separately any job whose cost/duration jumped materially more than its
    own historical volatility would suggest — that's a candidate for the
-   cluster-review or job-optimisation skills, not just a top-N listing.
+   `databricks-cost-audit` skill, not just a top-N listing.
 
 ## Output
 
@@ -45,5 +45,6 @@ A ranked table — **job/pipeline**, **avg cost or cost-proxy**, **% of total
 spend**, **trend vs prior period** — for the top 10, followed by 2-3
 sentences flagging anything trending up sharply. State clearly whether
 figures are exact (from billing system tables) or a duration-based proxy.
-Do not recommend fixes here — that's the cluster-review and
-job-optimisation skills; just point to which one applies to each flagged job.
+Do not recommend fixes here — that's the `databricks-cost-audit` skill,
+whose checks cover cluster configuration, Photon, spot, all-purpose compute
+and failed runs; just point each flagged job to it.
