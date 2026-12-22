@@ -1,7 +1,7 @@
 # Orchestra MCP — tools quick reference
 
 Tool map for Orchestra pipeline skills (`fix-orchestra-pipeline`, `triage-orchestra-pipeline`,
-`create-orchestra-pipeline`).
+`edit-orchestra-pipeline`).
 Use these Orchestra MCP tools for all operations.
 
 ## Reach for these first

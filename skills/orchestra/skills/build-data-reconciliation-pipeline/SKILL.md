@@ -10,7 +10,7 @@ description: >
   matches", "reconcile Snowflake and Databricks", "validate the cutover", "did we lose any
   rows moving to the new warehouse", "set up drift monitoring", or any mention of Data
   Reconciliation / DataRec. Produces a one-off full-match validation pipeline plus,
-  optionally, an ongoing cursor-field drift monitor. Don't use create-orchestra-pipeline for
+  optionally, an ongoing cursor-field drift monitor. Don't use edit-orchestra-pipeline for
   this — Data Reconciliation tasks have sharp edges (single-scalar results, thresholds that
   silently no-op if omitted) covered in this skill's references.
 ---
@@ -155,7 +155,7 @@ Summarize concisely:
 - `DATA_RECONCILIATION_CURSOR_FIELD`'s cache means a table's very first run scans everything;
   `cursor_field_cache_override` exists to seed a known-good starting point when that first
   scan would otherwise misreport a pre-existing backlog as new drift.
-- Match `create-orchestra-pipeline`'s conventions for everything not specific to
+- Match `edit-orchestra-pipeline`'s conventions for everything not specific to
   reconciliation: Git-backed vs Orchestra-backed handling, omitting empty `tags`, failure
   alerts, connection env-var references — this skill only covers what's different about the
   Data Reconciliation task types themselves.
