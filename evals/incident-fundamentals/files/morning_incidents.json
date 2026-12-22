@@ -1,0 +1,40 @@
+{
+  "page": 1,
+  "page_size": 10,
+  "total": 3,
+  "items": [
+    {
+      "id": "90159afd-bbfe-4a49-90dc-78fff35bb074",
+      "name": "orders_daily failed in Finance ETL",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T06:12:31Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "040701f8-ce1e-4c58-a1cd-6e35cb4756f7",
+      "name": "orders_daily failed in Marketing ETL",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T06:13:02Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "09632659-3c8a-483d-88b9-2ccb5f1f0eee",
+      "name": "revenue_extract failed in BI Refresh",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T06:40:18Z",
+      "parent_incident_id": null,
+      "children": []
+    }
+  ]
+}

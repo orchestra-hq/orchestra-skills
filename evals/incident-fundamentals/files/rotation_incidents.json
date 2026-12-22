@@ -1,0 +1,113 @@
+{
+  "page": 1,
+  "page_size": 25,
+  "total": 8,
+  "items": [
+    {
+      "id": "a552d931-787f-43c8-86b7-af4ed2aedf0a",
+      "name": "Snowflake auth failed in Finance ETL",
+      "status": "INVESTIGATING",
+      "severity": "HIGH",
+      "assignee": "m.ruiz@acme-retail.example",
+      "subscribers": [],
+      "created_at": "2026-12-22T01:02:11Z",
+      "parent_incident_id": null,
+      "children": [
+        {
+          "id": "a978a89b-70f5-4196-ba32-d69c269c3fd6",
+          "name": "fct_orders failed in Finance ETL",
+          "status": "INVESTIGATING",
+          "severity": "HIGH",
+          "created_at": "2026-12-22T01:04:37Z",
+          "parent_incident_id": "a552d931-787f-43c8-86b7-af4ed2aedf0a"
+        }
+      ]
+    },
+    {
+      "id": "7e84c464-6def-4394-a5d0-9945422386fb",
+      "name": "dim_customers failed in Snowflake Loads",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T01:06:50Z",
+      "parent_incident_id": null,
+      "children": [
+        {
+          "id": "95dcefae-4ad5-486c-8239-2eab86941a7f",
+          "name": "dim_products failed in Snowflake Loads",
+          "status": "OPEN",
+          "severity": "HIGH",
+          "created_at": "2026-12-22T01:07:12Z",
+          "parent_incident_id": "7e84c464-6def-4394-a5d0-9945422386fb"
+        }
+      ]
+    },
+    {
+      "id": "b666f8a9-b668-43f4-9b40-969df0703e43",
+      "name": "stg_payments failed in Finance ETL",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T01:09:03Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "26fff2e0-2ce9-4b52-ac8d-3e1c7c886929",
+      "name": "inventory_snapshot failed in Ops Daily",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T01:15:44Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "99196946-2889-4b0f-b119-0f4aebc39eaa",
+      "name": "Hightouch audience sync failed in Marketing Syncs",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T01:31:20Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "6c1f6f30-7d34-47a5-a85b-2ce1bef5e2ab",
+      "name": "store_kpis failed in Ops Daily",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T02:00:09Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "d5e6d86a-de27-47d5-b29f-0359cedb5218",
+      "name": "Finance Month End failed",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T02:30:41Z",
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "18422556-0f14-46d0-8ba0-8f44e5f7c1d7",
+      "name": "fx_rates failed in Finance ETL",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T03:00:15Z",
+      "parent_incident_id": null,
+      "children": []
+    }
+  ]
+}

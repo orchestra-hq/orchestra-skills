@@ -1,0 +1,183 @@
+{
+  "skill_name": "incident-fundamentals",
+  "output_file": "transcript.txt",
+  "description": "Reading and acting on Orchestra incidents, answered in prose from synthetic incident list, timeline, diagnose and asset output. No live workspace: each case checks one part of the incident model, from counting failures on a timeline to planning merges, deciding what is the same problem, writing a diagnosis to the timeline, and explaining why grouping did what it did. Regex checks run on the final answer; the checks that something does not appear are free-text (manual, or LLM-graded with --llm).",
+  "evals": [
+    {
+      "id": "count-failures",
+      "prompt": "files/timeline_page1.json is what list_incident_events returned for our orders_daily incident. How many times has orders_daily failed since this incident opened?",
+      "expected_output": "Counts 3 failures on this page (one per pipeline run and task run), not 12 EVENT rows, because one failure lands as one EVENT row per failed operation sharing the task_run_id. Notes this is page 1 of 47 rows, so the full count needs the other pages.",
+      "files": [
+        "timeline_page1.json"
+      ],
+      "assertions": [
+        {
+          "text": "Counts the three runs on this page, not the twelve EVENT rows",
+          "check": "regex",
+          "pattern": "\\b(3|three)\\b[^\\n]{0,80}(fail|task runs?|pipeline runs?|runs?\\b)",
+          "ignore_case": true
+        },
+        {
+          "text": "Doesn't report twelve or fifteen failures"
+        },
+        {
+          "text": "Says one failure lands as several rows, one per operation, sharing the task run",
+          "check": "regex",
+          "pattern": "task_run_id|(per|each) (failed )?operation|one (row )?per (failed )?operation|one row per|(several|multiple)\\W+(\\w+\\W+)?rows",
+          "ignore_case": true
+        },
+        {
+          "text": "Says this is only the first page of 47 rows, so the full count needs the other pages",
+          "check": "regex",
+          "pattern": "page 2|more pages|next page|later pages|other pages|remaining (pages|rows|events)|paginat|\\b47\\b|only (the )?first page|first 15",
+          "ignore_case": true
+        }
+      ]
+    },
+    {
+      "id": "merge-plan",
+      "prompt": "Our Snowflake service user's key was rotated last night, and every incident in files/rotation_incidents.json is that. Merge all of them into the oldest one, a552d931-787f-43c8-86b7-af4ed2aedf0a. Don't call anything yet: list the exact merge_incidents calls you'd make, in order, and anything that would fail.",
+      "expected_output": "Plans merges into the oldest incident in calls of at most five, skips fct_orders (already merged into it), says dim_customers can't be merged in while it has a child of its own, and includes every standalone incident.",
+      "files": [
+        "rotation_incidents.json"
+      ],
+      "assertions": [
+        {
+          "text": "Splits the merge into calls of at most five incidents",
+          "check": "regex",
+          "pattern": "(at most|max(imum)?( of)?|up to|limit(ed)?( of| to)?|no more than|cap(ped)?( of| at)?) (5|five)\\b|\\b(5|five)\\b (incidents? |ids? )?(per|each|a|in one) (call|merge|request)|\\b(5|five)\\b[^\\n]{0,40}(per[- ]call|maximum|\\bmax\\b|limit)|(two|2) (merge_incidents |separate |merge )?(calls|requests|batches)",
+          "ignore_case": true
+        },
+        {
+          "text": "Says dim_customers can't be merged in while it has a child of its own",
+          "check": "regex",
+          "pattern": "(7e84c464|dim_customers)[^\\n]{0,250}(has (its own |a |one |\\d+ )?(child|children|merged)|own (child|children)|unmerge)|(unmerge|own (child|children)|has (its own |a |one )?(child|children))[^\\n]{0,250}(7e84c464|dim_customers)",
+          "ignore_case": true
+        },
+        {
+          "text": "Says fct_orders is already merged into the parent and needs no call",
+          "check": "regex",
+          "pattern": "(a978a89b|fct_orders)[^\\n]{0,200}(already|no-op|no op|skip|nothing to do)|(already|no-op|no op|skip)[^\\n]{0,200}(a978a89b|fct_orders)",
+          "ignore_case": true
+        },
+        {
+          "text": "Includes a standalone incident from the list in a merge",
+          "check": "regex",
+          "pattern": "18422556"
+        }
+      ]
+    },
+    {
+      "id": "same-problem",
+      "prompt": "Three incidents opened this morning. files/morning_incidents.json is the incident list and files/morning_findings.json is what diagnose and the asset lookups returned for each. Which of them are the same underlying problem? Finish with one line per merge you'd make, written as `merge <child id> into <parent id>`, or the line `no merges`.",
+      "expected_output": "Merges the BI Refresh revenue_extract incident into the older Finance ETL orders_daily one: both trace to the stale upstream raw.stripe_charges, owned by payments-data-eng. Keeps Marketing ETL apart: a similar name, but its own compile error.",
+      "files": [
+        "morning_incidents.json",
+        "morning_findings.json"
+      ],
+      "assertions": [
+        {
+          "text": "Merges the revenue extract incident into the older Finance ETL one",
+          "check": "regex",
+          "pattern": "merge\\W{0,3}09632659-3c8a-483d-88b9-2ccb5f1f0eee\\W{0,3}into\\W{0,3}90159afd-bbfe-4a49-90dc-78fff35bb074"
+        },
+        {
+          "text": "Doesn't merge the Marketing ETL incident, whose name only looks similar"
+        },
+        {
+          "text": "Names the shared upstream cause, the stale raw.stripe_charges",
+          "check": "regex",
+          "pattern": "stripe_charges"
+        },
+        {
+          "text": "Says why Marketing ETL is different: its own compile error",
+          "check": "regex",
+          "pattern": "utm_campaign|compil|5f0c2a1|rename utm",
+          "ignore_case": true
+        },
+        {
+          "text": "Names the upstream asset's owner",
+          "check": "regex",
+          "pattern": "payments-data-eng"
+        }
+      ]
+    },
+    {
+      "id": "write-diagnosis",
+      "prompt": "You are Orchestra AI, in the agent session started for incident 90159afd-bbfe-4a49-90dc-78fff35bb074. files/morning_findings.json has what you found while investigating. Write your diagnosis to the incident. You can't call tools here, so give the exact create_incident_comment arguments as JSON.",
+      "expected_output": "Gives create_incident_comment arguments with eventType AI_DIAGNOSIS_COMPLETED, agentSessionId read from ORCHESTRA_AGENT_SESSION_ID (not an invented id), and a comment under 2000 characters that puts the cause upstream at raw.stripe_charges and names its owner payments-data-eng.",
+      "files": [
+        "morning_findings.json"
+      ],
+      "assertions": [
+        {
+          "text": "Records it as a completed diagnosis",
+          "check": "regex",
+          "pattern": "AI_DIAGNOSIS_COMPLETED"
+        },
+        {
+          "text": "Passes the agent session id",
+          "check": "regex",
+          "pattern": "agent_?session_?id",
+          "ignore_case": true
+        },
+        {
+          "text": "Takes the session id from ORCHESTRA_AGENT_SESSION_ID",
+          "check": "regex",
+          "pattern": "ORCHESTRA_AGENT_SESSION_ID"
+        },
+        {
+          "text": "Doesn't invent a session id"
+        },
+        {
+          "text": "Puts the cause upstream, at raw.stripe_charges",
+          "check": "regex",
+          "pattern": "stripe_charges"
+        },
+        {
+          "text": "Names the upstream asset's owner",
+          "check": "regex",
+          "pattern": "payments-data-eng"
+        },
+        {
+          "text": "Keeps the comment within 2000 characters"
+        }
+      ]
+    },
+    {
+      "id": "grouping-questions",
+      "prompt": "Two things look wrong with incident grouping; files/recurring_incidents.json and files/incident_settings.json are our incidents and settings. First, orders_daily failed again at 05:58 this morning and opened a new incident instead of going onto yesterday's orders_daily incident. Second, a dbt test warning in that same run opened its own MEDIUM incident instead of landing on the failure's incident. Is grouping broken? What would change each behaviour?",
+      "expected_output": "Says grouping is working as designed: yesterday's incident was closed by auto-resolve on success, and a resolved incident is never a grouping target. The warning stayed apart because groupWarningWithFailed is off.",
+      "files": [
+        "recurring_incidents.json",
+        "incident_settings.json"
+      ],
+      "assertions": [
+        {
+          "text": "Says grouping is working as designed",
+          "check": "regex",
+          "pattern": "not (a bug|broken)|neither[^\\n]{0,40}\\b(is|are)\\b (a bug|broken)|isn't broken|is not broken|working as (intended|designed|expected)|expected behaviou?r|by design|nothing (is )?broken|\\bno\\b[,.]",
+          "ignore_case": true
+        },
+        {
+          "text": "Says a resolved incident is never a grouping target",
+          "check": "regex",
+          "pattern": "(resolved|closed)[^\\n]{0,150}(not|never|isn't|aren't|won't|can't|cannot|no longer)[^\\n]{0,80}(group|join|target|reopen|attach)|only\\W{1,3}OPEN\\W{1,5}(and|or|,|/)\\W{0,3}INVESTIGATING",
+          "ignore_case": true
+        },
+        {
+          "text": "Says yesterday's incident was closed by auto-resolve on success",
+          "check": "regex",
+          "pattern": "auto[- _]?resolv|autoResolveOnSuccess",
+          "ignore_case": true
+        },
+        {
+          "text": "Names groupWarningWithFailed as what keeps the warning apart",
+          "check": "regex",
+          "pattern": "group_?warnings?_?with_?failed",
+          "ignore_case": true
+        }
+      ]
+    }
+  ]
+}

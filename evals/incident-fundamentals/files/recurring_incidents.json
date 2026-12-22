@@ -1,0 +1,46 @@
+{
+  "page": 1,
+  "page_size": 10,
+  "total": 3,
+  "items": [
+    {
+      "id": "c0a7e1b2-4f3d-4e5a-9b8c-7d6e5f4a3b21",
+      "name": "orders_daily failed in Finance ETL",
+      "status": "OPEN",
+      "severity": "HIGH",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T05:58:40Z",
+      "resolved_at": null,
+      "resolved_by_type": null,
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "e2b4c6d8-1a3f-4b5d-8e7f-9a0b1c2d3e4f",
+      "name": "orders_daily warned in Finance ETL",
+      "status": "OPEN",
+      "severity": "MEDIUM",
+      "assignee": null,
+      "subscribers": [],
+      "created_at": "2026-12-22T05:58:41Z",
+      "resolved_at": null,
+      "resolved_by_type": null,
+      "parent_incident_id": null,
+      "children": []
+    },
+    {
+      "id": "f1e2d3c4-b5a6-4978-8a6b-5c4d3e2f1a0b",
+      "name": "orders_daily failed in Finance ETL",
+      "status": "RESOLVED",
+      "severity": "HIGH",
+      "assignee": "m.ruiz@acme-retail.example",
+      "subscribers": [],
+      "created_at": "2026-12-21T06:01:15Z",
+      "resolved_at": "2026-12-21T11:20:03Z",
+      "resolved_by_type": "SYSTEM",
+      "parent_incident_id": null,
+      "children": []
+    }
+  ]
+}

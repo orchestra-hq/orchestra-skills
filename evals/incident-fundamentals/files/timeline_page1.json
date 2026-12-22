@@ -1,0 +1,172 @@
+{
+  "incident_id": "cf29fc13-7944-4985-add8-7b3a89529168",
+  "page": 1,
+  "page_size": 15,
+  "total": 47,
+  "items": [
+    {
+      "id": "evt_08999",
+      "event_type": "COMMENT_ADDED",
+      "actor_type": "USER",
+      "created_at": "2026-12-22T07:41:09Z",
+      "comment": "Still failing after the backfill. Looking at the order_id nulls."
+    },
+    {
+      "id": "evt_08998",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-22T06:04:52Z",
+      "pipeline_run_id": "7692d7c9-2f5f-4f45-b18e-d23fade0a8fd",
+      "task_run_id": null,
+      "operation_id": null,
+      "asset_id": null,
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08996",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-22T06:04:41Z",
+      "pipeline_run_id": "7692d7c9-2f5f-4f45-b18e-d23fade0a8fd",
+      "task_run_id": "51c4de33-b66a-43c2-be50-554124a8b36f",
+      "operation_id": "op_51c4de33_2",
+      "operation_name": "dbt_test.orders_daily.unique_order_id",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08997",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-22T06:04:40Z",
+      "pipeline_run_id": "7692d7c9-2f5f-4f45-b18e-d23fade0a8fd",
+      "task_run_id": "51c4de33-b66a-43c2-be50-554124a8b36f",
+      "operation_id": "op_51c4de33_1",
+      "operation_name": "dbt_test.orders_daily.not_null_order_id",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08995",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-21T06:03:52Z",
+      "pipeline_run_id": "c4e13f77-c40d-4e42-b42d-c403eb20cc06",
+      "task_run_id": null,
+      "operation_id": null,
+      "asset_id": null,
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08992",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-21T06:03:42Z",
+      "pipeline_run_id": "c4e13f77-c40d-4e42-b42d-c403eb20cc06",
+      "task_run_id": "646cb283-0e2b-4095-bf9f-f8753bda9d71",
+      "operation_id": "op_646cb283_3",
+      "operation_name": "dbt_test.orders_daily.accepted_values_status",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08993",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-21T06:03:41Z",
+      "pipeline_run_id": "c4e13f77-c40d-4e42-b42d-c403eb20cc06",
+      "task_run_id": "646cb283-0e2b-4095-bf9f-f8753bda9d71",
+      "operation_id": "op_646cb283_2",
+      "operation_name": "dbt_test.orders_daily.unique_order_id",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08994",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-21T06:03:40Z",
+      "pipeline_run_id": "c4e13f77-c40d-4e42-b42d-c403eb20cc06",
+      "task_run_id": "646cb283-0e2b-4095-bf9f-f8753bda9d71",
+      "operation_id": "op_646cb283_1",
+      "operation_name": "dbt_test.orders_daily.not_null_order_id",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08985",
+      "event_type": "SUBSCRIBERS_CHANGED",
+      "actor_type": "USER",
+      "created_at": "2026-12-20T09:15:40Z",
+      "added": [
+        "finance-data@acme-retail.example"
+      ]
+    },
+    {
+      "id": "evt_08986",
+      "event_type": "ASSIGNED",
+      "actor_type": "USER",
+      "created_at": "2026-12-20T09:15:02Z",
+      "assignee": "m.ruiz@acme-retail.example"
+    },
+    {
+      "id": "evt_08991",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-20T06:05:52Z",
+      "pipeline_run_id": "e6f34531-2a10-4547-9ceb-42e6052634df",
+      "task_run_id": null,
+      "operation_id": null,
+      "asset_id": null,
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08987",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-20T06:05:43Z",
+      "pipeline_run_id": "e6f34531-2a10-4547-9ceb-42e6052634df",
+      "task_run_id": "457c0f85-c307-4eca-a9ed-b991756ef03a",
+      "operation_id": "op_457c0f85_4",
+      "operation_name": "dbt_model.orders_daily",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08988",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-20T06:05:42Z",
+      "pipeline_run_id": "e6f34531-2a10-4547-9ceb-42e6052634df",
+      "task_run_id": "457c0f85-c307-4eca-a9ed-b991756ef03a",
+      "operation_id": "op_457c0f85_3",
+      "operation_name": "dbt_test.orders_daily.accepted_values_status",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08989",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-20T06:05:41Z",
+      "pipeline_run_id": "e6f34531-2a10-4547-9ceb-42e6052634df",
+      "task_run_id": "457c0f85-c307-4eca-a9ed-b991756ef03a",
+      "operation_id": "op_457c0f85_2",
+      "operation_name": "dbt_test.orders_daily.unique_order_id",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    },
+    {
+      "id": "evt_08990",
+      "event_type": "EVENT",
+      "actor_type": "SYSTEM",
+      "created_at": "2026-12-20T06:05:40Z",
+      "pipeline_run_id": "e6f34531-2a10-4547-9ceb-42e6052634df",
+      "task_run_id": "457c0f85-c307-4eca-a9ed-b991756ef03a",
+      "operation_id": "op_457c0f85_1",
+      "operation_name": "dbt_test.orders_daily.not_null_order_id",
+      "asset_id": "65180312-f043-4c10-92b4-9a9d409e1146",
+      "status": "FAILED"
+    }
+  ]
+}

@@ -18,6 +18,7 @@ Each plugin is a single source of truth for its own skills — no generated copi
 | Fix an Orchestra-platform/config issue (or repo code fix with no dedicated skill); retry/explain a failure without a merge gate | `fix-orchestra-pipeline` | `skills/orchestra/skills/fix-orchestra-pipeline/SKILL.md` |
 | Prepare a fix on a branch, validate, summarize, and stop for approval | `triage-orchestra-pipeline` | `skills/orchestra/skills/triage-orchestra-pipeline/SKILL.md` |
 | Downstream symptom with no obvious pipeline error | `triage-orchestra-pipeline` (symptom-first path) | same |
+| Read, group, merge or diagnose an Orchestra incident | `incident-fundamentals` | `skills/orchestra/skills/incident-fundamentals/SKILL.md` |
 | Set up dbt Slim CI in Orchestra on an existing production pipeline | `orchestra-dbt-slim-ci-setup` | `skills/orchestra/skills/orchestra-dbt-slim-ci-setup/SKILL.md` |
 
 Read the full `SKILL.md` for the matching skill before changing pipelines, opening pull requests, or calling external APIs.
@@ -69,6 +70,7 @@ skills/
       fix-pipeline-python-task/
       fix-orchestra-pipeline/
       triage-orchestra-pipeline/
+      incident-fundamentals/
       edit-orchestra-pipeline/        # author & maintain
       merge-duplicate-pipelines/
       build-data-reconciliation-pipeline/

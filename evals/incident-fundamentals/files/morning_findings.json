@@ -1,0 +1,96 @@
+{
+  "90159afd-bbfe-4a49-90dc-78fff35bb074": {
+    "related_resources": {
+      "pipelines": [{"id": "3e6e8520-653f-4cae-bd4c-fa6a0575fe0b", "name": "Finance ETL"}],
+      "tasks": [{"id": "dbt_build_finance", "name": "dbt build (finance)"}]
+    },
+    "diagnose": {
+      "task_run_id": "32052462-b365-4b33-8c57-b1b537047b26",
+      "status": "FAILED",
+      "messages": [
+        "1 of 1 ERROR freshness of stripe.charges ... ERROR STALE (76.1 hours since last load, error_after 24 hours)",
+        "Skipping 14 downstream nodes, including orders_daily and fct_revenue"
+      ],
+      "upstream_statuses": [{"task": "Fivetran sync: stripe", "status": "SUCCEEDED"}],
+      "log_tail": "Done. PASS=0 WARN=0 ERROR=1 SKIP=14 TOTAL=15"
+    },
+    "assets": [
+      {
+        "id": "4bb14a3e-7c74-4474-90dc-c6df9e92c6e6",
+        "name": "finance.orders_daily",
+        "status": "UNHEALTHY",
+        "last_fetched_at": "2026-12-22T06:12:20Z",
+        "owners": ["finance-analytics"],
+        "upstream_ids": ["3ac75c6a-f93f-4574-b9c9-0ce341b85f4a"]
+      },
+      {
+        "id": "3ac75c6a-f93f-4574-b9c9-0ce341b85f4a",
+        "name": "raw.stripe_charges",
+        "status": "UNHEALTHY",
+        "last_fetched_at": "2026-12-19T02:04:11Z",
+        "owners": ["payments-data-eng"],
+        "upstream_ids": [],
+        "metadata": {"source_connection": "Stripe (Fivetran)", "fivetran_sync_note": "Sync reports success but 0 rows since 2026-12-19: API key scope changed"}
+      }
+    ]
+  },
+  "040701f8-ce1e-4c58-a1cd-6e35cb4756f7": {
+    "related_resources": {
+      "pipelines": [{"id": "e7d91c79-8cc7-4b1c-b012-a3ec6307d7b2", "name": "Marketing ETL"}],
+      "tasks": [{"id": "dbt_build_marketing", "name": "dbt build (marketing)"}]
+    },
+    "diagnose": {
+      "task_run_id": "b57b2c2e-29fa-4dec-9c65-970d7dc0fd89",
+      "status": "FAILED",
+      "messages": [
+        "Compilation Error in model mkt_orders_daily (models/marketing/mkt_orders_daily.sql)",
+        "'utm_campaign' is undefined. This can happen when calling a macro that does not exist."
+      ],
+      "upstream_statuses": [{"task": "Fivetran sync: shopify", "status": "SUCCEEDED"}],
+      "log_tail": "Encountered an error: Compilation Error in model mkt_orders_daily. Commit 5f0c2a1 'rename utm macros' merged 2026-12-21T17:48Z"
+    },
+    "assets": [
+      {
+        "id": "10c913a3-2753-46fe-8a69-561ba017b0d3",
+        "name": "marketing.mkt_orders_daily",
+        "status": "UNHEALTHY",
+        "last_fetched_at": "2026-12-22T06:12:58Z",
+        "owners": ["growth-analytics"],
+        "upstream_ids": ["dbb3007a-d569-431d-906e-c4cdb542222d"]
+      },
+      {
+        "id": "dbb3007a-d569-431d-906e-c4cdb542222d",
+        "name": "raw.shopify_orders",
+        "status": "HEALTHY",
+        "last_fetched_at": "2026-12-22T05:30:02Z",
+        "owners": ["ecommerce-platform"],
+        "upstream_ids": []
+      }
+    ]
+  },
+  "09632659-3c8a-483d-88b9-2ccb5f1f0eee": {
+    "related_resources": {
+      "pipelines": [{"id": "f88c49c6-e76d-4390-9a7c-62c9b72ebb2c", "name": "BI Refresh"}],
+      "tasks": [{"id": "revenue_extract", "name": "revenue_extract (Python)"}]
+    },
+    "diagnose": {
+      "task_run_id": "cf29fc13-0000-4985-add8-7b3a89529169",
+      "status": "FAILED",
+      "messages": [
+        "AssertionError: analytics.fct_revenue has 0 rows for revenue_date = 2026-12-21; expected > 0"
+      ],
+      "upstream_statuses": [],
+      "log_tail": "Traceback (most recent call last): ... extract.py line 88, in check_rows ... AssertionError"
+    },
+    "assets": [
+      {
+        "id": "a1f0e2d3-5b6c-4d7e-8f90-1a2b3c4d5e6f",
+        "name": "analytics.fct_revenue",
+        "status": "WARNING",
+        "last_fetched_at": "2026-12-20T06:31:47Z",
+        "owners": ["finance-analytics"],
+        "upstream_ids": ["3ac75c6a-f93f-4574-b9c9-0ce341b85f4a"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "incidentsEnabled": true,
+  "environmentIds": ["0d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6"],
+  "requireDefaultBranchOrPublishedVersion": true,
+  "requireAlertConfigured": false,
+  "autoResolveOnSuccess": true,
+  "warningsEnabled": true,
+  "groupWarningWithFailed": false,
+  "autoDiagnoseIncidents": true,
+  "maxAlertsPerIncident": 3,
+  "alertBudgetRefillCadence": "daily"
+}

@@ -22,6 +22,7 @@ Each skill auto-triggers when your prompt matches it — just describe the probl
 | [`fix-pipeline-python-task`](skills/orchestra/skills/fix-pipeline-python-task/SKILL.md) | Fixes a Python task once identified as a code / dependency / destination-schema issue — edit the script, additive-only schema changes, validate, confirm. Usually invoked by `identify-pipeline-error`. | _"Fix the broken python task"_ |
 | [`fix-orchestra-pipeline`](skills/orchestra/skills/fix-orchestra-pipeline/SKILL.md) | Fixes an Orchestra-platform/configuration issue (YAML/inputs/ordering/retry) or a repo code fix in an integration with no dedicated skill — apply fix, PR/poll, retry, confirm. Usually invoked by `identify-pipeline-error`. | _"The pipeline config is wrong, fix it"_ |
 | [`triage-orchestra-pipeline`](skills/orchestra/skills/triage-orchestra-pipeline/SKILL.md) | Same diagnosis, but opens a fix PR and validates it on a branch, then **stops for your approval** before merging. | _"Triage my pipeline but don't merge yet"_ |
+| [`incident-fundamentals`](skills/orchestra/skills/incident-fundamentals/SKILL.md) | How Orchestra incidents work: severity, what opens one, how failures are grouped (monitors first, then the built-in rules), merge limits, reading the timeline, and writing a diagnosis to it as Orchestra AI. | _"Why did this failure open a new incident?"_ / _"Are these three incidents the same problem?"_ |
 
 #### Author & maintain pipelines
 
