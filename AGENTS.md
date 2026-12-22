@@ -11,7 +11,7 @@ Each plugin is a single source of truth for its own skills — no generated copi
 
 | User intent | Skill | Path |
 |-------------|-------|------|
-| Author a new pipeline YAML | `create-orchestra-pipeline` | `skills/orchestra/skills/create-orchestra-pipeline/SKILL.md` |
+| Author or edit a pipeline (YAML or OML) | `edit-orchestra-pipeline` | `skills/orchestra/skills/edit-orchestra-pipeline/SKILL.md` |
 | **Fix anything in a pipeline (entry point)** — identify the failing task and cause, then route | `identify-pipeline-error` | `skills/orchestra/skills/identify-pipeline-error/SKILL.md` |
 | Fix a dbt task already identified as a dbt code/config issue | `fix-pipeline-dbt-task` | `skills/orchestra/skills/fix-pipeline-dbt-task/SKILL.md` |
 | Fix a Python task already identified as a code/dependency/schema issue | `fix-pipeline-python-task` | `skills/orchestra/skills/fix-pipeline-python-task/SKILL.md` |
@@ -69,7 +69,7 @@ skills/
       fix-pipeline-python-task/
       fix-orchestra-pipeline/
       triage-orchestra-pipeline/
-      create-orchestra-pipeline/        # author & maintain
+      edit-orchestra-pipeline/        # author & maintain
       merge-duplicate-pipelines/
       build-data-reconciliation-pipeline/
       setup-incident-slack-summary/
