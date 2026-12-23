@@ -31,6 +31,7 @@ inputs:
 # on_limit decides what a run blocked by the limit does: SKIP (default), QUEUE, QUEUE_LATEST.
 # QUEUE_LATEST in CI skips an older PR's still-waiting run when a newer PR arrives -- see
 # references/retrofit-checklist.md "Concurrency" before choosing it.
+# Top level of the pipeline, next to `inputs` and `pipeline`, not on the task.
 configuration:
   concurrency:
     max_active: ${{ ENV.DBT_PIPELINE_CONCURRENCY }}

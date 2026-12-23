@@ -37,6 +37,24 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Fix:** Set `production_run_identifier` on the dbt task to the intended branch or commit SHA (not tags). Ensure default branch in Git matches Orchestra expectation.
 
+### `--defer` reads a CI schema that no longer exists
+
+**Symptoms:** A PR run fails because `ci_<another PR's number>` does not exist, usually after another PR closed.
+
+**Fix:** A clean-up or other `--target ci` run went through the production task on the default branch and replaced its `latest_production`. Run the full production build once to restore it, then move the clean-up to its own pipeline ([templates/clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)).
+
+### Merge deploy passes but builds nothing
+
+**Symptoms:** The deploy's log says `state:modified+` matches no nodes, and the merged change isn't in production.
+
+**Fix:** A clean-up run went through the production task and replaced its `latest_production` with a manifest of the merged code, so nothing looks modified. Run the full production build once, not `state:modified+`, then move the clean-up to its own pipeline as above. Don't switch the clean-up to `--target prod`: the deploy still skips, and a `drop_ci_schema` copied before its target guard was added drops the production schema.
+
+### `drop_ci_schema only runs on the ci target`
+
+**Symptoms:** The clean-up fails with this message. Nothing was dropped.
+
+**Fix:** Run it with `--target ci`. If the CI target has another name, change `ci` to it in both `drop_ci_schema` and `generate_schema_name`.
+
 ### CI target / profile mismatch
 
 **Symptoms:** `dbt` errors on unknown target; workflow passes `--target ci` but Orchestra connection lacks that output.
@@ -71,7 +89,7 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Symptoms:** Two Orchestra runs build into the same `ci_<PR number>` schema after a new push.
 
-**Fix:** `cancel_on_exit: true` on the PR job, with `orchestra-hq/run-pipeline@v1.7.0` or later.
+**Fix:** a workflow `concurrency` block with `cancel-in-progress: true`, so GitHub cancels the older job, and `orchestra-hq/run-pipeline@v1.7.0` or later without `cancel_on_exit: false`, so its Orchestra run is cancelled too.
 
 ### PR runs SKIPPED
 
@@ -89,7 +107,7 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Symptoms:** `drop_ci_schema` not found, or fork PRs fail.
 
-**Fix:** The macro must be on the default branch (clean-up runs with `dbt_branch: main`). Fork PRs cannot read secrets; the template skips them.
+**Fix:** The macro must be on the default branch (the clean-up pipeline checks it out). Fork PRs cannot read secrets; the template skips them.
 
 ### Anything else
 

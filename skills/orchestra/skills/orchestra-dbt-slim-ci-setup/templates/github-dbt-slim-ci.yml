@@ -1,6 +1,7 @@
 # GitHub Actions: Orchestra dbt Slim CI, deploy on merge, and CI schema clean-up via run-pipeline
 # Place in dbt repo as .github/workflows/dbt_slim_ci.yml (rename as needed).
-# Replace placeholders: PIPELINE_ID (or vars.ORCHESTRA_DBT_PIPELINE_ID), TASK_ID, CI_ENV, PROD_ENV, path filters.
+# Replace placeholders: PIPELINE_ID (or vars.ORCHESTRA_DBT_PIPELINE_ID), CLEAN_UP_PIPELINE_ID
+# (the pipeline from clean-up-pipeline.yml), TASK_ID, CI_ENV, PROD_ENV, path filters.
 # Splitting into three files (dbt_ci.yml, dbt_deploy.yml, ci_cleanup.yml) works equally well.
 # Incremental-model variant of the dbt_command values: github-dbt-slim-ci-incremental.yml.
 # --favor-state on the PR job: --defer otherwise prefers a relation already in ci_<PR number>
@@ -32,6 +33,11 @@ on:
       - 'dbt_project.yml'
   workflow_dispatch:
 
+# A new push, or closing the PR, cancels that PR's running check. Deploys get a group each.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   dbt-slim-ci:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
@@ -45,7 +51,7 @@ jobs:
           environment: CI_ENV
           task_ids: TASK_ID
           poll_interval: 20
-          # Cancels the Orchestra run when a newer push supersedes this workflow run (needs v1.7.0+)
+          # Cancels the Orchestra run when the concurrency block above cancels this job (needs v1.7.0+)
           cancel_on_exit: true
           run_inputs: |
             {
@@ -83,14 +89,11 @@ jobs:
         uses: orchestra-hq/run-pipeline@v1.7.0
         with:
           api_key: ${{ secrets.ORCHESTRA_API_KEY }}
-          pipeline_id: PIPELINE_ID
+          pipeline_id: CLEAN_UP_PIPELINE_ID
           environment: CI_ENV
-          task_ids: TASK_ID
           poll_interval: 20
           run_inputs: |
             {
-              "dbt_command": "run-operation drop_ci_schema --target ci",
-              "dbt_branch": "main",
               "dbt_ci_schema_suffix": "${{ github.event.pull_request.number }}"
             }
 
