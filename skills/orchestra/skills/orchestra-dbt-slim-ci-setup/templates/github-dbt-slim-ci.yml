@@ -1,10 +1,7 @@
 # GitHub Actions: Orchestra dbt Slim CI, deploy on merge, and CI schema clean-up via run-pipeline
 # Place in dbt repo as .github/workflows/dbt_slim_ci.yml (rename as needed).
-# Replace placeholders: PIPELINE_ID (or vars.ORCHESTRA_DBT_PIPELINE_ID), TASK_ID, CI_ENV, PROD_ENV, path filters.
-# The clean-up job targets a SECOND pipeline (vars.ORCHESTRA_DBT_CLEAN_UP_PIPELINE_ID,
-# templates/pipeline-ci-cleanup.yml), never PIPELINE_ID: a successful run of the production dbt
-# task on the default branch becomes its latest_production whatever target it ran, so a clean-up
-# through it would defer the next PR to the schema it just dropped.
+# Replace placeholders: PIPELINE_ID (or vars.ORCHESTRA_DBT_PIPELINE_ID), CLEAN_UP_PIPELINE_ID
+# (the pipeline from clean-up-pipeline.yml), TASK_ID, CI_ENV, PROD_ENV, path filters.
 # Splitting into three files (dbt_ci.yml, dbt_deploy.yml, ci_cleanup.yml) works equally well.
 # Incremental-model variant of the dbt_command values: github-dbt-slim-ci-incremental.yml.
 # --favor-state on the PR job: --defer otherwise prefers a relation already in ci_<PR number>
@@ -12,14 +9,6 @@
 # The deploy job defers to production state with no per-PR schema in play, so it does not need it.
 
 name: dbt Slim CI
-
-# A new push, or closing the PR, cancels that PR's running check; each deploy gets its own group.
-# GitHub does not cancel a PR's previous run by default, and cancel_on_exit below only cancels the
-# Orchestra run once the GitHub job is cancelled -- both are needed to stop a superseded run
-# building into the same CI schema as the new one.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
 
 on:
   pull_request:
@@ -44,6 +33,11 @@ on:
       - 'dbt_project.yml'
   workflow_dispatch:
 
+# A new push, or closing the PR, cancels that PR's running check. Deploys get a group each.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   dbt-slim-ci:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
@@ -57,7 +51,7 @@ jobs:
           environment: CI_ENV
           task_ids: TASK_ID
           poll_interval: 20
-          # Cancels the Orchestra run when a newer push supersedes this workflow run (needs v1.7.0+)
+          # Cancels the Orchestra run when the concurrency block above cancels this job (needs v1.7.0+)
           cancel_on_exit: true
           run_inputs: |
             {
@@ -95,13 +89,9 @@ jobs:
         uses: orchestra-hq/run-pipeline@v1.7.0
         with:
           api_key: ${{ secrets.ORCHESTRA_API_KEY }}
-          # The clean-up pipeline, NOT the production one -- see the note at the top of this file
-          pipeline_id: ${{ vars.ORCHESTRA_DBT_CLEAN_UP_PIPELINE_ID }}
+          pipeline_id: CLEAN_UP_PIPELINE_ID
           environment: CI_ENV
           poll_interval: 20
-          # No task_ids: the clean-up pipeline has only the drop_ci_schema task.
-          # No dbt_command or dbt_branch: the command is fixed in that pipeline's YAML and the
-          # task takes the default branch, where the macro lives.
           run_inputs: |
             {
               "dbt_ci_schema_suffix": "${{ github.event.pull_request.number }}"

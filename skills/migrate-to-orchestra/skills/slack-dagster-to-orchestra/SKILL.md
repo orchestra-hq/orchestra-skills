@@ -159,7 +159,7 @@ See [yaml-authoring.md](../../../orchestra/references/orchestra/pipeline/yaml-au
 2. **Sensors / job-level hooks -> pipeline-level alerts** — map `make_slack_on_run_failure_sensor` and job-level `@failure_hook` to `statuses: [FAILED]`; success hooks to `statuses: [SUCCEEDED]`.
 3. **Op-level hooks -> task-level alerts** — attach an `alerts:` block to the specific task.
 4. **In-op messages -> SLACK task** — convert `chat_postMessage` calls to `SEND_SLACK_MESSAGE` tasks positioned via `depends_on`.
-5. **Create the Orchestra Slack connection** — Settings -> Connections -> Slack (Bot Token `xoxb-...` or Incoming Webhook).
+5. **Create the Orchestra Slack connection** — Connections -> Integrations -> Slack (Bot Token `xoxb-...` or Incoming Webhook).
 
 ## Before / After Example
 

@@ -7,7 +7,7 @@ description: "Use this skill when converting Prefect code that references blocks
 
 ## Overview
 
-Prefect stores credentials in **blocks** — typically loaded via `Block.load("block-name")` or a typed subclass like `SnowflakeCredentials`, `AwsCredentials`, or `SlackWebhook` — registered in the Prefect UI or via `.save()`, with secret fields stored as `SecretStr`. Orchestra connections serve the same purpose but live outside the flow code — set up in the Orchestra UI (Settings -> Connections), or through the public API / Orchestra MCP — and are referenced by name in pipeline YAML. This skill maps common Prefect blocks to their Orchestra equivalents and covers naming, environment patterns, and secrets.
+Prefect stores credentials in **blocks** — typically loaded via `Block.load("block-name")` or a typed subclass like `SnowflakeCredentials`, `AwsCredentials`, or `SlackWebhook` — registered in the Prefect UI or via `.save()`, with secret fields stored as `SecretStr`. Orchestra connections serve the same purpose but live outside the flow code — set up in the Orchestra UI (Connections -> Integrations), or through the public API / Orchestra MCP — and are referenced by name in pipeline YAML. This skill maps common Prefect blocks to their Orchestra equivalents and covers naming, environment patterns, and secrets.
 
 ---
 
@@ -190,7 +190,7 @@ pipeline:
 
 - [ ] Identify each Prefect block and the secret(s) it holds
 - [ ] Find the equivalent Orchestra connection type above
-- [ ] Create the connection in Orchestra — UI (Settings -> Connections -> Add Connection), or the public API / Orchestra MCP, which is worth scripting when a deployment carries many blocks
+- [ ] Create the connection in Orchestra — UI (Connections -> Integrations -> New connection), or the public API / Orchestra MCP, which is worth scripting when a deployment carries many blocks
 - [ ] If the block's value already lives in AWS Secrets Manager or Azure Key Vault, set **Credential Store** on the connection instead of re-entering the value
 - [ ] Note the full connection name including the 5-digit suffix — read it from the create response or by listing connections, not by hand
 - [ ] Replace placeholder `connection: <name>` with the real name

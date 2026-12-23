@@ -64,7 +64,7 @@ Gotchas:
 
 Before offering a test run, remind the user that the Orchestra Slack app must be in the channel (`/invite @orchestra`), or the Slack task fails.
 
-Offer a test run (`start_pipeline`). It posts a real message to their channel, so ask first. If they agree, poll `get_pipeline_run_status` (the agent task usually takes 1–2 minutes). If it fails, `list_task_runs_for_pipeline_run` shows each task's `externalMessage`:
+Offer a test run (`start_pipeline`). It posts a real message to their channel, so ask first. If they agree, poll `get_pipeline_run` (the agent task usually takes 1–2 minutes). If it fails, `list_task_runs_for_pipeline_run` shows each task's `externalMessage`:
 - `invalid_blocks`: the agent produced bad Block Kit JSON. Check the `blocks` parameter for empty cells or a non-array value.
 - `not_in_channel` / `channel_not_found`: the app isn't invited, or the channel name is wrong.
 

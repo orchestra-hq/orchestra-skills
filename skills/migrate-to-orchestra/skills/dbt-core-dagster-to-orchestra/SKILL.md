@@ -51,7 +51,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Find the dbt assets** — locate `@dbt_assets` / `DbtCliResource` and read the `dbt.cli([...])` command lists.
-2. **Create/verify the Orchestra dbt Core connection** — Settings -> Connections -> dbt Core, pointing at your Git repo (URL, branch, folder) and warehouse credentials. This is also where `package_manager` gets confirmed — see step 3.
+2. **Create/verify the Orchestra dbt Core connection** — Connections -> Integrations -> dbt Core, pointing at your Git repo (URL, branch, folder) and warehouse credentials. This is also where `package_manager` gets confirmed — see step 3.
 3. **Determine `package_manager`** — infer it from visible signals (lockfile/manifest in the repo). If the source gives no such signal, don't silently default to `PIP`: add a `# MANUAL:` comment on the `package_manager` line so it surfaces in the migration checklist for the user to confirm/select when they set up the dbt Core connection.
 4. **Carry over `project_dir`** — `DbtProject(project_dir=...)`'s value is a real task parameter, not connection config. Set `parameters.project_dir` to that subdirectory; leave it `null` if the dbt project is at the repo root.
 5. **Consolidate commands** — collect the dbt CLI calls into one semicolon-separated `commands` string. Convert each `dbt.cli(["build","--select","x"])` to `dbt build --select x;`.

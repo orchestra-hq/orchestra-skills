@@ -141,7 +141,7 @@ duplicates rewritten in place. That keeps "create the consolidation" and "retire
 originals" as two separable, individually-approved actions rather than one irreversible step:
 
 - **Git-backed**: new branch, new YAML file, open a PR, validate with a branch run
-  (`start_pipeline` with `branch=...`) — same gate as `triage-orchestra-pipeline`. Nothing
+  (`start_pipeline` with `branch=...`) — same gate as `identify-pipeline-error`. Nothing
   merges to main until the user approves the PR, and the original duplicate files are
   untouched by this PR.
 - **Orchestra-backed** (`storageProvider: ORCHESTRA`): `create_pipeline` for the new unified

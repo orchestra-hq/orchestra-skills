@@ -17,11 +17,10 @@ Each skill auto-triggers when your prompt matches it — just describe the probl
 
 | Skill | What it does | Try saying |
 |-------|--------------|------------|
-| [`identify-pipeline-error`](skills/orchestra/skills/identify-pipeline-error/SKILL.md) | **Entry point for fixing anything.** Gets the pipeline run and task runs, identifies which task broke and why, then routes to the right fixer (or handles non-code causes itself). | _"Fix my pipeline"_ / _"what's broken?"_ — or paste a run URL, UUID, or error |
-| [`fix-pipeline-dbt-task`](skills/orchestra/skills/fix-pipeline-dbt-task/SKILL.md) | Fixes a dbt Core task once identified as a dbt code/config issue — reproduce, fix in repo, validate on a branch, confirm, merge. Usually invoked by `identify-pipeline-error`. | _"Fix the broken dbt task"_ |
-| [`fix-pipeline-python-task`](skills/orchestra/skills/fix-pipeline-python-task/SKILL.md) | Fixes a Python task once identified as a code / dependency / destination-schema issue — edit the script, additive-only schema changes, validate, confirm. Usually invoked by `identify-pipeline-error`. | _"Fix the broken python task"_ |
-| [`fix-orchestra-pipeline`](skills/orchestra/skills/fix-orchestra-pipeline/SKILL.md) | Fixes an Orchestra-platform/configuration issue (YAML/inputs/ordering/retry) or a repo code fix in an integration with no dedicated skill — apply fix, PR/poll, retry, confirm. Usually invoked by `identify-pipeline-error`. | _"The pipeline config is wrong, fix it"_ |
-| [`triage-orchestra-pipeline`](skills/orchestra/skills/triage-orchestra-pipeline/SKILL.md) | Same diagnosis, but opens a fix PR and validates it on a branch, then **stops for your approval** before merging. | _"Triage my pipeline but don't merge yet"_ |
+| [`identify-pipeline-error`](skills/orchestra/skills/identify-pipeline-error/SKILL.md) | **Entry point for fixing anything.** Gets the pipeline run and task runs, identifies which task broke and why, then routes to the right fixer (or handles non-code causes itself). Fixes are opened as a PR and tested on a branch, then **wait for your approval** before merging. Also traces a wrong dashboard or number upstream when nothing failed. | _"Fix my pipeline"_ / _"what's broken?"_ — or paste a run URL, UUID, or error / _"Triage my pipeline but don't merge yet"_ |
+| [`fix-pipeline-dbt-task`](skills/orchestra/skills/fix-pipeline-dbt-task/SKILL.md) | Fixes a dbt Core task once identified as a dbt code/config issue — reproduce, fix in repo, validate on a branch, confirm, then merge once you approve. Usually invoked by `identify-pipeline-error`. | _"Fix the broken dbt task"_ |
+| [`fix-pipeline-python-task`](skills/orchestra/skills/fix-pipeline-python-task/SKILL.md) | Fixes a Python task once identified as a code / dependency / destination-schema issue — edit the script, additive-only schema changes, validate, confirm, then merge once you approve. Usually invoked by `identify-pipeline-error`. | _"Fix the broken python task"_ |
+| [`fix-orchestra-pipeline`](skills/orchestra/skills/fix-orchestra-pipeline/SKILL.md) | Fixes an Orchestra-platform/configuration issue (YAML/inputs/ordering/retry) or a repo code fix in an integration with no dedicated skill — apply fix, validate on a branch or draft, merge or publish once you approve, retry, confirm. Usually invoked by `identify-pipeline-error`. | _"The pipeline config is wrong, fix it"_ |
 
 #### Author & maintain pipelines
 
@@ -193,9 +192,9 @@ lets the edit stand.
 
 **Author pipeline YAML** — Describe the desired stages/tasks and create a `version: v1` pipeline YAML. The authoring skill validates (via `orchestra-cli` or MCP) and remediates validation errors until clean.
 
-**Review before merge** — Use the triage skill when you want a branch fix, validation run, and triage summary, then explicit approval before merge and production retry.
+**Review before merge** — `identify-pipeline-error` and the fixers open a PR, run the fix on its branch, post a short summary, and wait for your approval before merging and rerunning the pipeline.
 
-**Downstream symptom** — Triage can start from a downstream issue (stale dashboard, bad dbt output) and walk upstream through the pipeline graph.
+**Downstream symptom** — `identify-pipeline-error` can also start from a downstream issue (stale dashboard, bad dbt output) and walk upstream through the pipeline graph.
 
 ## Contributing
 

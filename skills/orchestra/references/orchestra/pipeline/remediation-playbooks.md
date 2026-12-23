@@ -3,6 +3,10 @@
 Action plans for each error category. Consult this in Step 5 of the fix workflow.
 Each playbook specifies whether Claude can fix it directly or needs user action.
 
+Wherever a playbook says `update_pipeline`, send the whole definition with `published: false` to save
+a draft, run that draft, and publish only once the user approves (`fix-orchestra-pipeline`, Steps 5
+and 5b).
+
 ## Table of contents
 
 1. [AUTH_FAILURE](#auth_failure)
@@ -279,17 +283,17 @@ the change themselves.
 ## General retry strategy
 
 When retrying a pipeline:
-1. Use `start_pipeline` with `alias_or_pipeline_id` (pipeline UUID or alias)
+1. Use `start_pipeline` with `pipeline_id_or_alias` (pipeline UUID or alias)
 2. Optionally specify:
    - `environment` — to test in a non-production environment first
    - `branch` — overrides the Git branch for the entire run (validation on a fix branch)
-   - `run_inputs` — to override input values
+   - `runInputs` — to override input values
 3. If the pipeline is paused in Orchestra, `start_pipeline` may return HTTP 400 — ask the user
    to unpause in the UI, then retry
-4. Monitor with `get_pipeline_run_status`
-4. If the retry succeeds, optionally record the fix in your client's persistent memory (or a local knowledge store) — see `fix-orchestra-pipeline`
-5. If the retry fails with the same error, revisit the diagnosis
-6. If the retry fails with a new error, start a fresh diagnosis
+4. Monitor with `get_pipeline_run`
+5. If the retry succeeds, optionally record the fix in your client's persistent memory (or a local knowledge store) — see `fix-orchestra-pipeline`
+6. If the retry fails with the same error, revisit the diagnosis
+7. If the retry fails with a new error, start a fresh diagnosis
 
 ## When to escalate to the user
 

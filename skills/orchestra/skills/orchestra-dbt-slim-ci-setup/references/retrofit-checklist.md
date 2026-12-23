@@ -21,6 +21,7 @@ Inventory the **existing production** dbt pipeline before editing. Prefer **one 
 | `configuration.concurrency.max_active` | `${{ ENV.DBT_PIPELINE_CONCURRENCY }}` (see Concurrency below) |
 | `configuration.concurrency.on_limit` | `${{ ENV.DBT_PIPELINE_ON_LIMIT }}` (see Concurrency below) |
 | `production_run_identifier` | Set only if baseline ≠ dbt repo default branch (branch name or commit SHA; **git tags are not supported**). An identifier that does not resolve leaves `latest_production` empty for that run |
+| CI schema clean-up | Its own pipeline ([clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)). **Never** through the production task, whatever the target: that run becomes `latest_production` |
 | Dedicated CI-only pipeline **or a second dbt Core task for CI** | **Avoid** — artifact history is per task, so a new task's `latest_production` is empty (or missing) until that task itself succeeds on the default branch |
 
 ## Minimal YAML patch
@@ -50,6 +51,8 @@ parameters:
   # production_run_identifier: main
 ```
 
+`configuration.concurrency` goes at the top level of the pipeline, next to `inputs` and `pipeline`, not on the task.
+
 Apply only missing pieces. Do not rename unrelated tasks or restructure groups.
 
 ## Storage provider
@@ -61,37 +64,7 @@ Apply only missing pieces. Do not rename unrelated tasks or restructure groups.
 
 ## `latest_production`
 
-Orchestra injects artifacts before each dbt task run from **that same task's** last **successful** run on the dbt repo **default branch** (unless `production_run_identifier` overrides). History is per dbt Core task, not per pipeline — CI deferring to production state only works when CI runs the production task itself. Empty state: run a successful non-defer prod build of that task on the default branch once before Slim CI.
-
-**Any** successful default-branch run of the task replaces its `latest_production` — the Orchestra environment and the dbt command make no difference. Two consequences:
-
-- Never run the production task on the default branch with `--target ci`. The manifest it publishes points every model at the CI schema, so later runs defer to CI instead of production.
-- The schema clean-up gets its **own pipeline and task** (see below). It is the one part of this setup that must not go through the production task. See [dbt artifacts - `latest_production`](https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#dbt-artifacts-latest_production) and [completion-report.md](completion-report.md).
-
-## Clean-up pipeline (second pipeline)
-
-Dropping `ci_<PR number>` runs through a small pipeline of its own, not the production dbt task:
-[../templates/pipeline-ci-cleanup.yml](../templates/pipeline-ci-cleanup.yml).
-
-| Check | Expected |
-|-------|----------|
-| Pipeline | Separate from production, no `schedule`, no state orchestration |
-| `inputs.dbt_ci_schema_suffix` | `type: string` — the only input; GHA passes the PR number |
-| Task `parameters.commands` | `dbt run-operation drop_ci_schema --target ci` (or the dbt 1.12+ `--sql` form) |
-| Task `parameters.branch` | **Unset** — the task takes the default branch, where the macro lives, since the PR branch may be deleted |
-| Task `connection` / `package_manager` / `python_version` | Same as the production dbt task |
-| Clean-up running through the production task | **Avoid** — see `latest_production` above |
-
-Why it cannot share the production task: a clean-up run succeeds on the default branch, so its
-`manifest.json` becomes `latest_production`. That manifest points every model at the `ci_<PR
-number>` schema it has just dropped, so the next PR's `--defer` fails until production next
-succeeds. It also describes the newest code on `main` as already built, so a deploy that runs
-after it builds nothing and still passes, and a deploy that failed before it leaves those changes
-permanently skipped by later `state:modified+` comparisons.
-
-The `drop_ci_schema` macro raises a compiler error on any target but `ci`, so a mistargeted run
-fails instead of dropping the production schema. Copies predating that guard need the
-`target.name` check added.
+Orchestra injects artifacts before each dbt task run from **that same task's** last **successful** run on the dbt repo **default branch** (unless `production_run_identifier` overrides). History is per dbt Core task, not per pipeline — CI deferring to production state only works when CI runs the production task itself. Empty state: run a successful non-defer prod build of that task on the default branch once before Slim CI. See [dbt artifacts - `latest_production`](https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#dbt-artifacts-latest_production) and [completion-report.md](completion-report.md).
 
 ## Giving CI a production-like starting point
 
@@ -158,8 +131,8 @@ production data without copying anything, reusing the same parametrised pipeline
 
 - **In Orchestra:** run the pipeline manually in the `CI` environment with `dbt_branch` = feature
   branch, `dbt_ci_schema_suffix` = a personal suffix such as `dev_<name>`, and `dbt_command` =
-  `build -s state:modified+ --defer --state latest_production --target ci`. Clean up afterwards by
-  running the clean-up pipeline with the same suffix.
+  `build -s state:modified+ --defer --state latest_production --target ci`. Run the clean-up
+  pipeline with the same suffix afterwards.
 - **Locally:** download the production `manifest.json` from a task run into e.g. `prod_state/`, then
   `dbt build -s state:modified+ --defer --state prod_state` against a personal dev target.
 
@@ -177,4 +150,4 @@ See [Use `--defer` for development workflows](https://docs.getorchestra.io/docs/
 
 - A fixed `configuration.concurrency.max_active` applies in every environment, so a prod limit of `1` also serialises PR runs. What a blocked run does depends on `configuration.concurrency.on_limit`: the default `SKIP` creates it as `SKIPPED`, and `run-pipeline` only logs a warning rather than failing the check — check its `status` output if a skipped PR run should block the PR. `QUEUE` instead holds the run as `QUEUED` until a slot frees, so the GHA job waits rather than reporting early; that turns a concurrency problem into a slow check, and a run still waiting after 24 hours expires as `SKIPPED` anyway.
 - Scope **both** settings per environment rather than queueing CI behind prod: `max_active: ${{ ENV.DBT_PIPELINE_CONCURRENCY }}` and `on_limit: ${{ ENV.DBT_PIPELINE_ON_LIMIT }}`, each defined per Orchestra environment. The documented starting point is `CI` = `5` / `QUEUE_LATEST` and `Production` = `1` / `QUEUE`: CI runs several PRs at once and, at the limit, keeps only the newest waiting run instead of queueing one per commit, while a merge-triggered prod deploy waits for an in-progress scheduled run rather than being skipped. See [dbt CI/CD](https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd) and [run-pipeline outputs](https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/github_actions).
-- Raise the `QUEUE_LATEST` trade-off with the user before setting it in CI. The queue is scoped per pipeline and environment (plus branch for Git-backed pipelines), and `run-pipeline`'s `branch` is the **pipeline YAML** repo's branch, so every PR shares one CI queue. Once CI is at `max_active`, a run from a newer PR skips an older PR's still-waiting run and `run-pipeline` only warns. Set `max_active` high enough that PRs rarely queue, and check `status` if a skipped PR run should block the PR. Use `QUEUE` in CI instead when every PR run must report a real result.
+- Raise the `QUEUE_LATEST` trade-off with the user before setting it in CI. The queue is scoped per pipeline and environment (plus branch for Git-backed pipelines). Unless the pipeline YAML is in the dbt repo, where each PR runs it from its own branch, every PR shares one CI queue. Once a shared CI queue is at `max_active`, a run from a newer PR skips an older PR's still-waiting run and `run-pipeline` only warns. Set `max_active` high enough that PRs rarely queue, and check `status` if a skipped PR run should block the PR. Use `QUEUE` in CI instead when every PR run must report a real result.

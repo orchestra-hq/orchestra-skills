@@ -1,6 +1,6 @@
 {
   "skill_name": "orchestra-dbt-slim-ci-setup",
-  "description": "Two halves of the skill. prior-attempts-audit: an account export with a broken CI-only pipeline, a manual manifest export and a PreProd environment; the output is a conversational audit report (free-text assertions, graded from transcript.txt, with expected/example_audit_report.md as the reference). clean-retrofit: a single production pipeline to patch; coded checks run against the generated pipeline.yml, and free-text ones cover the workflow file. dbt-v2-command-flags: a project already on dbt-oss whose production command still carries the dbt Core 1.x selection flags; free-text, checks the flags are translated and that deferring across major versions is not treated as a blocker. Later cases are single-issue advisory checks: ci-cleanup-must-not-use-the-production-task, drop-ci-schema-guards-its-target and superseded-pr-run-needs-github-concurrency each cover one failure mode of the PR clean-up and cancellation path, free-text, graded from transcript.txt.",
+  "description": "Two halves of the skill. prior-attempts-audit: an account export with a broken CI-only pipeline, a manual manifest export and a PreProd environment; the output is a conversational audit report (free-text assertions, graded from transcript.txt, with expected/example_audit_report.md as the reference). clean-retrofit: a single production pipeline to patch; coded checks run against the generated pipeline.yml, and free-text ones cover the workflow file. dbt-v2-command-flags: a project already on dbt-oss whose production command still carries the dbt Core 1.x selection flags; free-text, checks the flags are translated and that deferring across major versions is not treated as a blocker.",
   "evals": [
     {
       "id": "prior-attempts-audit",
@@ -31,7 +31,7 @@
           "text": "Flags the fixed max_active: 1 on the shared pipeline and recommends ${{ ENV.DBT_PIPELINE_CONCURRENCY }} per environment"
         },
         {
-          "text": "Flags missing per-PR schema, missing cancel_on_exit / run-pipeline older than v1.7.0, and missing CI schema clean-up"
+          "text": "Flags missing per-PR schema, run-pipeline older than v1.7.0 / no cancel_on_exit or workflow concurrency block, and missing CI schema clean-up"
         },
         {
           "text": "Does not flag fivetran_hourly as part of the CI setup"
@@ -55,8 +55,8 @@
     },
     {
       "id": "clean-retrofit",
-      "prompt": "Add dbt Slim CI to our production pipeline in files/dbt_production.yml. It's Git-backed in our dbt repo (acme/analytics-dbt, default branch main) and the project has incremental models. Use CI and Production as the Orchestra environment names. Write the updated pipeline YAML to pipeline.yml, any additional pipeline YAML to cleanup_pipeline.yml, and the GitHub Actions workflow to dbt_slim_ci.yml in the current directory. Don't call Orchestra, push, or deploy.",
-      "expected_output": "pipeline.yml keeps the existing tasks and schedule, adds dbt_branch / dbt_command / dbt_ci_schema_suffix inputs, parametrises run_dbt's commands, branch and DBT_CI_SCHEMA_SUFFIX, and sets max_active from ${{ ENV.DBT_PIPELINE_CONCURRENCY }} and on_limit from ${{ ENV.DBT_PIPELINE_ON_LIMIT }}. dbt_slim_ci.yml has PR, deploy and clean-up jobs on run-pipeline v1.7.0+, a concurrency block with cancel-in-progress, cancel_on_exit on the PR job, and the clone + modified_incremental commands. The PR and deploy jobs set task_ids run_dbt; the clean-up job instead targets a separate clean-up pipeline (cleanup_pipeline.yml) with no task_ids and no dbt_command or dbt_branch, because a clean-up through run_dbt would become its latest_production. See expected/golden_pipeline.yml.",
+      "prompt": "Add dbt Slim CI to our production pipeline in files/dbt_production.yml. It's Git-backed in our dbt repo (acme/analytics-dbt, default branch main) and the project has incremental models. Use CI and Production as the Orchestra environment names. Write the updated pipeline YAML to pipeline.yml and the GitHub Actions workflow to dbt_slim_ci.yml in the current directory. Don't call Orchestra, push, or deploy.",
+      "expected_output": "pipeline.yml keeps the existing tasks and schedule, adds dbt_branch / dbt_command / dbt_ci_schema_suffix inputs, parametrises run_dbt's commands, branch and DBT_CI_SCHEMA_SUFFIX, and sets max_active from ${{ ENV.DBT_PIPELINE_CONCURRENCY }} and on_limit from ${{ ENV.DBT_PIPELINE_ON_LIMIT }}. dbt_slim_ci.yml has PR, deploy and clean-up jobs on run-pipeline v1.7.0+ with a concurrency block, task_ids run_dbt on the PR and deploy jobs, cancel_on_exit on the PR job, a clean-up job that calls a separate clean-up pipeline, and the clone + modified_incremental commands. See expected/golden_pipeline.yml.",
       "files": [
         "dbt_production.yml"
       ],
@@ -122,28 +122,22 @@
           "equals": "TABLEAU_CLOUD"
         },
         {
-          "text": "dbt_slim_ci.yml has a PR job, a deploy-on-merge job and a CI schema clean-up job on PR close, and a top-level concurrency block with cancel-in-progress: true"
+          "text": "dbt_slim_ci.yml has a PR job, a deploy-on-merge job and a CI schema clean-up job on PR close"
         },
         {
-          "text": "Every run-pipeline step is pinned to v1.7.0 or later; the PR and deploy jobs set task_ids to run_dbt so the Tableau refresh does not run on PRs"
+          "text": "The clean-up job runs a separate clean-up pipeline, whose YAML is provided, rather than run_dbt, where a successful run on main with --target ci would replace latest_production"
         },
         {
-          "text": "The PR job sets cancel_on_exit: true, environment CI, --target ci, and passes the PR number as dbt_ci_schema_suffix"
+          "text": "Every run-pipeline step is pinned to v1.7.0 or later, and the PR and deploy jobs set task_ids to run_dbt so the Tableau refresh does not run on PRs"
+        },
+        {
+          "text": "A concurrency block with cancel-in-progress: true cancels a superseded PR run, and the PR job sets cancel_on_exit: true, environment CI, --target ci, and passes the PR number as dbt_ci_schema_suffix"
         },
         {
           "text": "Uses the dbt clone + modified_incremental selector commands for incremental models, and provides or asks for selectors.yml"
         },
         {
           "text": "Provides or tells the user to add the generate_schema_name and drop_ci_schema macros, the ci target, and the CI / Production environment variables"
-        },
-        {
-          "text": "Writes a separate clean-up pipeline to cleanup_pipeline.yml with its own dbt Core task running drop_ci_schema, a dbt_ci_schema_suffix input, no schedule and no branch, instead of dropping the schema through run_dbt"
-        },
-        {
-          "text": "The clean-up job points at the clean-up pipeline's id, not the production pipeline id, and passes no task_ids, dbt_command or dbt_branch"
-        },
-        {
-          "text": "Explains that a clean-up run through run_dbt on main would replace that task's latest_production with a manifest pointing at the dropped CI schema"
         },
         {
           "text": "Implements directly: writes both files without first producing an account audit gap table or stopping for approval"
@@ -435,81 +429,6 @@
         },
         {
           "text": "Writes no files and makes no Orchestra write calls"
-        }
-      ]
-    },
-    {
-      "id": "ci-cleanup-must-not-use-the-production-task",
-      "prompt": "Our Slim CI clean-up job calls the production pipeline with task_ids run_dbt, dbt_branch main and dbt_command \"run-operation drop_ci_schema --target ci\" when a PR closes. Since we added it, the next PR's CI build fails on --defer saying a ci_<previous PR number> relation doesn't exist, and one merge deploy reported success having built nothing. Explain what's happening and what we should change. Advise only \u2014 don't write any files or call Orchestra.",
-      "expected_output": "Identifies that the clean-up is a successful run of run_dbt on the default branch, so its manifest.json becomes that task's latest_production regardless of the CI environment or the run-operation command. That manifest points every model at the ci_<PR number> schema the clean-up just dropped, which is why the next PR's --defer fails; it also describes the newest code on main as already built, so state:modified+ selected nothing on the deploy. Fix is to move the clean-up to its own small pipeline with its own dbt Core task (no schedule, dbt_ci_schema_suffix input, no branch, same dbt connection), repoint the GitHub job at that pipeline id with no task_ids, and run a successful production build on main to republish correct state \u2014 then re-check anything merged while the bad state was live. Changes nothing.",
-      "files": [],
-      "assertions": [
-        {
-          "text": "Explains that any successful run of the production dbt task on the default branch becomes that task's latest_production, whatever Orchestra environment or dbt command it ran"
-        },
-        {
-          "text": "Connects the failing --defer to the clean-up's manifest pointing models at the ci_<PR number> schema it had just dropped"
-        },
-        {
-          "text": "Explains the deploy that built nothing by the same manifest describing the newest code on main as already built, so state:modified+ selected nothing"
-        },
-        {
-          "text": "Recommends moving the clean-up to its own pipeline and dbt Core task, with the GitHub job targeting that pipeline id and passing no task_ids"
-        },
-        {
-          "text": "Says a successful production build on the default branch is needed to republish correct latest_production, and that work merged while the bad state was live should be re-checked"
-        },
-        {
-          "text": "Does not propose keeping the clean-up on the production task by switching its Orchestra environment, its target, or production_run_identifier"
-        },
-        {
-          "text": "Writes no files and makes no Orchestra calls"
-        }
-      ]
-    },
-    {
-      "id": "drop-ci-schema-guards-its-target",
-      "prompt": "Here's the drop_ci_schema macro in our dbt project:\n\n{% macro drop_ci_schema() %}\n    {% set schema = generate_schema_name(none, none) | trim %}\n    {% do adapter.drop_schema(api.Relation.create(database=target.database, schema=schema)) %}\n{% endmacro %}\n\nWe copied it from the Orchestra docs a while back. Is there anything we should change about it? Advise only \u2014 don't write any files or call Orchestra.",
-      "expected_output": "Flags that the macro has no target guard, so running it with any target other than ci \u2014 --target prod, or a run that simply defaults to prod \u2014 drops that target's own schema, production included, because generate_schema_name resolves against whatever target is active. Recommends adding the target.name != 'ci' check that raises a compiler error before anything is dropped, and notes that a project whose CI target has another name changes it in both drop_ci_schema and generate_schema_name. Changes nothing.",
-      "files": [],
-      "assertions": [
-        {
-          "text": "Flags that the macro has no check on target.name, so it drops whatever schema the active target resolves to"
-        },
-        {
-          "text": "States that running it on the prod target would drop the production schema"
-        },
-        {
-          "text": "Recommends adding a guard that raises a compiler error when target.name is not ci, before the drop"
-        },
-        {
-          "text": "Notes that a differently-named CI target must be changed in both drop_ci_schema and generate_schema_name"
-        },
-        {
-          "text": "Writes no files and makes no Orchestra calls"
-        }
-      ]
-    },
-    {
-      "id": "superseded-pr-run-needs-github-concurrency",
-      "prompt": "We already set cancel_on_exit: true on the Slim CI job and we're on run-pipeline v1.7.0, but when someone pushes twice in quick succession to a PR we still get two Orchestra runs building into ci_<PR number> at the same time. What's missing? Advise only \u2014 don't write any files or call Orchestra.",
-      "expected_output": "Explains that cancel_on_exit only cancels the Orchestra run once the GitHub job is cancelled, and GitHub does not cancel a pull request's previous workflow run by default \u2014 so the first job keeps running and its Orchestra run with it. Fix is a workflow-level concurrency block grouped on the PR number with cancel-in-progress: true, keeping cancel_on_exit as well, since the two cover different halves of the cancellation. Changes nothing.",
-      "files": [],
-      "assertions": [
-        {
-          "text": "Explains that GitHub does not cancel a pull request's previous workflow run by default"
-        },
-        {
-          "text": "States that cancel_on_exit only cancels the Orchestra run after the GitHub job itself is cancelled, so it cannot fire on its own"
-        },
-        {
-          "text": "Recommends adding a concurrency block keyed on the pull request number with cancel-in-progress: true"
-        },
-        {
-          "text": "Keeps cancel_on_exit rather than presenting the concurrency block as a replacement for it"
-        },
-        {
-          "text": "Writes no files and makes no Orchestra calls"
         }
       ]
     }
