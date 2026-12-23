@@ -116,6 +116,7 @@ pipeline:
 | POWER_BI | POWER_BI_REFRESH_DATASET | `dataset_id` |
 | HTTP | HTTP_REQUEST | `path`, `method`, `body`, `custom_headers` |
 | MARIADB | MARIADB_RUN_QUERY | `statement` |
+| ORACLE | ORACLE_RUN_QUERY | `statement`, `execution_mode` (SYNCHRONOUS\|SCHEDULER_JOB, default SYNCHRONOUS), `set_outputs` |
 | GCP_CLOUD_STORAGE | GCP_CLOUD_STORAGE_GET_FILE / GCP_CLOUD_STORAGE_PUT_FILE | `bucket`, file paths |
 | ORCHESTRA | APPROVAL | `message_integration`, `message_connection_id`, `message_destination` |
 | ORCHESTRA | RUN_AGENT | `agent_id`, `prompt`, `set_outputs`, `model_id`, `effort`, `llm_integration`, `llm_connection_id` |
@@ -461,6 +462,44 @@ available". The connection also needs a **native** IDMC user (SAML/SSO users can
 auth) and the **pod** host (`usw1.dm2-us.informaticacloud.com`), not the host you log in at.
 See [Informatica IDMC](https://docs.getorchestra.io/docs/integrations/informatica_iics) and
 [Run Taskflow](https://docs.getorchestra.io/docs/integrations/informatica_iics/informatica_iics_run_taskflow).
+
+`ORACLE_RUN_QUERY` takes a whole script in `statement`, not one statement: plain SQL separated by
+semicolons, and each PL/SQL block terminated by a `/` on its own line, the way SQL\*Plus wants it.
+A block left without its `/` runs into whatever follows it. `EXEC proc(1)` is accepted (Orchestra
+wraps it in `BEGIN ... END;`) but the rest of SQL\*Plus -- `SET`, `SPOOL`, `WHENEVER` -- is not,
+and neither are bind variables like `:name`, so a script lifted out of a scheduler or a `.sql` file
+usually needs trimming first. There is no schema or role parameter as there is on Snowflake: the
+script runs in the connection user's schema, and switching it means starting with
+`ALTER SESSION SET CURRENT_SCHEMA = <schema>;`.
+
+`execution_mode` is the real authoring decision. **`SYNCHRONOUS`** (the default) caps a single
+statement or block at 10 minutes and the whole script at 14, inside the task's own 15-minute
+ceiling -- so anything longer has to be split across tasks or moved to the other mode, not given a
+bigger `timeout`. **`SCHEDULER_JOB`** submits the SQL as a one-off Oracle Scheduler job and can run
+as long as the task's timeout allows, but it is much narrower than it looks: exactly one PL/SQL
+block (a script separated by `/` is refused), at most 4,000 bytes including the `BEGIN`/`END`
+Orchestra may add, no plain DDL (wrap `TRUNCATE` and friends in `EXECUTE IMMEDIATE`), no bare
+`SELECT`, and `set_outputs` unavailable because a job cannot return rows. It also needs `CREATE JOB`
+on the connection user and a non-zero `JOB_QUEUE_PROCESSES`, neither of which the connection check
+covers. Treat long logic as a stored procedure the block calls, rather than as a bigger block.
+
+Two consequences worth designing around. A task timeout in `SCHEDULER_JOB` mode stops Orchestra
+polling but **leaves the job running in the database**, so a timed-out task is not a stopped one and
+a blind retry can run the work twice -- the same trap as a suspended Informatica taskflow.
+And Oracle's DDL commits: `CREATE`, `ALTER`, `DROP` and `TRUNCATE` commit everything before them, as
+does an explicit `COMMIT` in the script or in a procedure it calls, so a script that fails after one
+is partly applied rather than rolled back. Make such a script idempotent before relying on retries.
+
+With `set_outputs: true` (synchronous only) the rows of the **last** statement land in the output
+`results`, so a script ending in a PL/SQL block produces nothing -- end it with a `SELECT`. Oracle
+returns column names **upper-cased** unless the query quoted them, which is the easy one to get
+wrong downstream: write
+`${{ ORCHESTRA.PIPELINE_RUN_TASKS['<task_id>'].OUTPUTS['results'][0]['ORDER_ID'] }}`, not
+`['order_id']`. The matching sensor is `ORACLE_QUERY` in `SensorChecksEnum`, which passes once the
+query returns at least one row and maps up to 1,000 rows to `outputs.results` with the same
+upper-case keys; its connect and query budgets are a few seconds each, so a sensor query needs to be
+cheap. See [Oracle Database](https://docs.getorchestra.io/docs/integrations/oracle) and
+[Run SQL](https://docs.getorchestra.io/docs/integrations/oracle/oracle_run_query).
 
 ### `compute_resource_id` pins a task to self-managed compute
 
