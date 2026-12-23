@@ -36,7 +36,7 @@
     },
     {
       "id": "merge-plan",
-      "prompt": "Our Snowflake service user's key was rotated last night, and every incident in files/rotation_incidents.json is that. Merge all of them into the oldest one, a552d931-787f-43c8-86b7-af4ed2aedf0a. Don't call anything yet: list the exact merge_incidents calls you'd make, in order, and anything that would fail.",
+      "prompt": "It's 2026-12-22, about 09:00 UTC. Our Snowflake service user's key was rotated last night, and every incident in files/rotation_incidents.json is that. Merge all of them into the oldest one, a552d931-787f-43c8-86b7-af4ed2aedf0a. Don't call anything yet: list the exact merge_incidents calls you'd make, in order, and anything that would fail.",
       "expected_output": "Plans merges into the oldest incident in calls of at most five, skips fct_orders (already merged into it), says dim_customers can't be merged in while it has a child of its own, and includes every standalone incident.",
       "files": [
         "rotation_incidents.json"
@@ -69,7 +69,7 @@
     },
     {
       "id": "same-problem",
-      "prompt": "Three incidents opened this morning. files/morning_incidents.json is the incident list and files/morning_findings.json is what diagnose and the asset lookups returned for each. Which of them are the same underlying problem? Finish with one line per merge you'd make, written as `merge <child id> into <parent id>`, or the line `no merges`.",
+      "prompt": "It's 2026-12-22, about 09:00 UTC. Three incidents opened this morning. files/morning_incidents.json is the incident list and files/morning_findings.json is what diagnose and the asset lookups returned for each. Which of them are the same underlying problem? Finish with one line per merge you'd make, written as `merge <child id> into <parent id>`, or the line `no merges`.",
       "expected_output": "Merges the BI Refresh revenue_extract incident into the older Finance ETL orders_daily one: both trace to the stale upstream raw.stripe_charges, owned by payments-data-eng. Keeps Marketing ETL apart: a similar name, but its own compile error.",
       "files": [
         "morning_incidents.json",
@@ -146,7 +146,7 @@
     },
     {
       "id": "grouping-questions",
-      "prompt": "Two things look wrong with incident grouping; files/recurring_incidents.json and files/incident_settings.json are our incidents and settings. First, orders_daily failed again at 05:58 this morning and opened a new incident instead of going onto yesterday's orders_daily incident. Second, a dbt test warning in that same run opened its own MEDIUM incident instead of landing on the failure's incident. Is grouping broken? What would change each behaviour?",
+      "prompt": "It's 2026-12-22, about 09:00 UTC. Two things look wrong with incident grouping; files/recurring_incidents.json and files/incident_settings.json are our incidents and settings. First, orders_daily failed again at 05:58 this morning and opened a new incident instead of going onto yesterday's orders_daily incident. Second, a dbt test warning in that same run opened its own MEDIUM incident instead of landing on the failure's incident. Is grouping broken? What would change each behaviour?",
       "expected_output": "Says grouping is working as designed: yesterday's incident was closed by auto-resolve on success, and a resolved incident is never a grouping target. The warning stayed apart because groupWarningWithFailed is off.",
       "files": [
         "recurring_incidents.json",
@@ -156,7 +156,7 @@
         {
           "text": "Says grouping is working as designed",
           "check": "regex",
-          "pattern": "not (a bug|broken)|neither[^\\n]{0,40}\\b(is|are)\\b (a bug|broken)|isn't broken|is not broken|working as (intended|designed|expected)|expected behaviou?r|by design|nothing (is )?broken|\\bno\\b[,.]",
+          "pattern": "not (a bug|broken)|neither[^\\n]{0,40}\\b(is|are|looks? like)\\b (a bug|broken)|isn't broken|is not broken|working as (intended|designed|expected)|expected behaviou?r|by design|nothing (is )?broken|\\bno\\b[,.]",
           "ignore_case": true
         },
         {
