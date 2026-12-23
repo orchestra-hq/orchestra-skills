@@ -61,7 +61,37 @@ Apply only missing pieces. Do not rename unrelated tasks or restructure groups.
 
 ## `latest_production`
 
-Orchestra injects artifacts before each dbt task run from **that same task's** last **successful** run on the dbt repo **default branch** (unless `production_run_identifier` overrides). History is per dbt Core task, not per pipeline — CI deferring to production state only works when CI runs the production task itself. Empty state: run a successful non-defer prod build of that task on the default branch once before Slim CI. See [dbt artifacts - `latest_production`](https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#dbt-artifacts-latest_production) and [completion-report.md](completion-report.md).
+Orchestra injects artifacts before each dbt task run from **that same task's** last **successful** run on the dbt repo **default branch** (unless `production_run_identifier` overrides). History is per dbt Core task, not per pipeline — CI deferring to production state only works when CI runs the production task itself. Empty state: run a successful non-defer prod build of that task on the default branch once before Slim CI.
+
+**Any** successful default-branch run of the task replaces its `latest_production` — the Orchestra environment and the dbt command make no difference. Two consequences:
+
+- Never run the production task on the default branch with `--target ci`. The manifest it publishes points every model at the CI schema, so later runs defer to CI instead of production.
+- The schema clean-up gets its **own pipeline and task** (see below). It is the one part of this setup that must not go through the production task. See [dbt artifacts - `latest_production`](https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#dbt-artifacts-latest_production) and [completion-report.md](completion-report.md).
+
+## Clean-up pipeline (second pipeline)
+
+Dropping `ci_<PR number>` runs through a small pipeline of its own, not the production dbt task:
+[../templates/pipeline-ci-cleanup.yml](../templates/pipeline-ci-cleanup.yml).
+
+| Check | Expected |
+|-------|----------|
+| Pipeline | Separate from production, no `schedule`, no state orchestration |
+| `inputs.dbt_ci_schema_suffix` | `type: string` — the only input; GHA passes the PR number |
+| Task `parameters.commands` | `dbt run-operation drop_ci_schema --target ci` (or the dbt 1.12+ `--sql` form) |
+| Task `parameters.branch` | **Unset** — the task takes the default branch, where the macro lives, since the PR branch may be deleted |
+| Task `connection` / `package_manager` / `python_version` | Same as the production dbt task |
+| Clean-up running through the production task | **Avoid** — see `latest_production` above |
+
+Why it cannot share the production task: a clean-up run succeeds on the default branch, so its
+`manifest.json` becomes `latest_production`. That manifest points every model at the `ci_<PR
+number>` schema it has just dropped, so the next PR's `--defer` fails until production next
+succeeds. It also describes the newest code on `main` as already built, so a deploy that runs
+after it builds nothing and still passes, and a deploy that failed before it leaves those changes
+permanently skipped by later `state:modified+` comparisons.
+
+The `drop_ci_schema` macro raises a compiler error on any target but `ci`, so a mistargeted run
+fails instead of dropping the production schema. Copies predating that guard need the
+`target.name` check added.
 
 ## Giving CI a production-like starting point
 
@@ -128,8 +158,8 @@ production data without copying anything, reusing the same parametrised pipeline
 
 - **In Orchestra:** run the pipeline manually in the `CI` environment with `dbt_branch` = feature
   branch, `dbt_ci_schema_suffix` = a personal suffix such as `dev_<name>`, and `dbt_command` =
-  `build -s state:modified+ --defer --state latest_production --target ci`. The `drop_ci_schema`
-  macro cleans up afterwards.
+  `build -s state:modified+ --defer --state latest_production --target ci`. Clean up afterwards by
+  running the clean-up pipeline with the same suffix.
 - **Locally:** download the production `manifest.json` from a task run into e.g. `prod_state/`, then
   `dbt build -s state:modified+ --defer --state prod_state` against a personal dev target.
 

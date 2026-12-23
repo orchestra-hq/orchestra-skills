@@ -15,6 +15,7 @@ Consolidated pointers for **orchestra-dbt-slim-ci-setup**. Detail lives in sibli
 | Running dbt v2 in Orchestra (`dbt-oss`, command flags) | https://docs.getorchestra.io/docs/guides/dbt-core/orchestra-setup#running-dbt-v2-in-orchestra |
 | `dbt clone` vs `--defer` only in CI | https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#step-4-choose-what-to-build-in-ci |
 | `--defer` for development workflows | https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#use-defer-for-development-workflows |
+| Drop the CI schema on PR close (clean-up pipeline) | https://docs.getorchestra.io/docs/git-control-and-ci-cd/ci-cd/dbt_ci_cd#step-7-drop-the-ci-schema-when-the-pull-request-closes |
 | Pipeline YAML schema | https://docs.getorchestra.io/docs/core-concepts/pipelines/schema |
 
 ## Skill files
@@ -32,15 +33,18 @@ Consolidated pointers for **orchestra-dbt-slim-ci-setup**. Detail lives in sibli
 | File | Purpose |
 |------|---------|
 | [../templates/pipeline-inputs-snippet.yml](../templates/pipeline-inputs-snippet.yml) | Pipeline inputs + dbt task parameters |
+| [../templates/pipeline-ci-cleanup.yml](../templates/pipeline-ci-cleanup.yml) | Second, unscheduled pipeline that drops `ci_<PR number>` — kept off the production dbt task so its runs never become `latest_production` |
 | [../templates/github-dbt-slim-ci.yml](../templates/github-dbt-slim-ci.yml) | GHA workflow: PR Slim CI, deploy on merge, CI schema clean-up |
 | [../templates/github-dbt-slim-ci-incremental.yml](../templates/github-dbt-slim-ci-incremental.yml) | Incremental variant, both strategies: `dbt clone` + `modified_incremental` selector, or `--defer` only; `--favor-state`; when `--defer` is still needed after the clone |
 | [../templates/dbt/generate_schema_name.sql](../templates/dbt/generate_schema_name.sql) | Per-PR `ci_<PR number>` schema routing |
-| [../templates/dbt/drop_ci_schema.sql](../templates/dbt/drop_ci_schema.sql) | Drop the PR's CI schema on close |
+| [../templates/dbt/drop_ci_schema.sql](../templates/dbt/drop_ci_schema.sql) | Drop the PR's CI schema on close; refuses to run on any target but `ci` |
 | [../templates/dbt/selectors.yml](../templates/dbt/selectors.yml) | `modified_incremental` selector |
 
 ## Architecture (one pipeline, one dbt task)
 
 `latest_production` is seeded per **dbt Core task** from that task's own last successful default-branch run, so the CI run below must go through the production `DBT_CORE_EXECUTE` task — a CI-only pipeline or a second CI task starts with empty state.
+
+The schema clean-up is the deliberate exception: it runs on its own pipeline and task, because any successful default-branch run of the production task — whatever environment or command — replaces that task's `latest_production`.
 
 ```mermaid
 flowchart LR

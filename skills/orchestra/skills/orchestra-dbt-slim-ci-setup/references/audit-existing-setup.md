@@ -45,6 +45,9 @@ Git-backed pipelines: read the repo YAML, not only the stored definition.
 | `run-pipeline` below v1.7.0 or no `cancel_on_exit` | Superseded PR runs keep building into the same schema |
 | CI on the `prod` target or prod schemas | PR code writes to production data |
 | No per-PR schema / no clean-up | PRs collide in one CI schema; schemas pile up |
+| Clean-up job pointing at the production pipeline / dbt task (`run-operation drop_ci_schema` in its `run_inputs`) | Its successful default-branch run becomes `latest_production`, pointing production state at the dropped CI schema; needs its own clean-up pipeline |
+| `drop_ci_schema` without a `target.name` guard | Run with the wrong `--target` it drops that target's schema, production included |
+| No `concurrency` block on the PR workflow | GitHub leaves the superseded run going, so `cancel_on_exit` never fires and two commits build into one CI schema |
 | CI pipeline with no successful run in 30+ days | Abandoned attempt still triggered by GHA, or dead weight |
 
 ### 3. Gap table
@@ -60,7 +63,7 @@ One row per component of the docs pattern. Real state only; fold evidence into t
 
 Components: one prod pipeline + one dbt task for CI · parametrised `dbt_command` / `dbt_branch` ·
 `latest_production` populated · `ci` target in connection · per-PR schema · per-env concurrency ·
-PR workflow (CI env, `cancel_on_exit`) · deploy on merge · schema clean-up · incremental variant
+PR workflow (CI env, `concurrency` block, `cancel_on_exit`) · deploy on merge · schema clean-up on its own pipeline · incremental variant
 (only if the project has incremental models).
 
 ### 4. Fix plan

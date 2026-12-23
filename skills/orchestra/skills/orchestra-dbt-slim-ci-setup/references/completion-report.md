@@ -87,9 +87,15 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 ### CI schema clean-up fails
 
-**Symptoms:** `drop_ci_schema` not found, or fork PRs fail.
+**Symptoms:** `drop_ci_schema` not found, a compiler error naming a target other than `ci`, or fork PRs fail.
 
-**Fix:** The macro must be on the default branch (clean-up runs with `dbt_branch: main`). Fork PRs cannot read secrets; the template skips them.
+**Fix:** The macro must be on the default branch — the clean-up task sets no `branch`, and the PR branch may already be deleted. The target error is the macro's own guard: the run used the wrong `--target`, so check the clean-up pipeline's `commands` rather than removing the guard. Fork PRs cannot read secrets; the template skips them.
+
+### Next PR's `--defer` fails, or a deploy builds nothing
+
+**Symptoms:** `--defer` errors on a missing `ci_<PR number>` relation, or a merge deploy succeeds having selected 0 models.
+
+**Fix:** The clean-up ran through the **production** dbt task, so its manifest became `latest_production`. Move the clean-up to its own pipeline, then run a successful production build on the default branch to republish correct state. Re-check anything merged while the bad state was live: `state:modified+` may have skipped it.
 
 ### Anything else
 
