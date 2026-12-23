@@ -64,8 +64,8 @@ Validate first with `validate_pipeline` if available.
 ## Trigger on the branch, poll, and report honestly
 
 ```
-mcp__orchestramcp__start_pipeline(alias="<pipeline-uuid>", branch="<feature-branch>")
-mcp__orchestramcp__get_pipeline_run_status(pipeline_run_id="<run-uuid>")
+mcp__orchestramcp__start_pipeline(pipeline_id_or_alias="<pipeline-uuid>", branch="<feature-branch>")
+mcp__orchestramcp__get_pipeline_run(pipeline_run_id="<run-uuid>")
 ```
 Poll until the status is terminal (not `RUNNING`/`CREATED`). Surface the UI link:
 `https://app.getorchestra.io/pipeline-runs/<run-uuid>/lineage`.
