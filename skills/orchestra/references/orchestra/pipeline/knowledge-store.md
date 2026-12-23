@@ -1,6 +1,6 @@
 # Knowledge Store
 
-This file is maintained by the Orchestra **pipeline** skills (`fix-orchestra-pipeline`, `triage-orchestra-pipeline`).
+This file is maintained by the Orchestra **pipeline** skills (`identify-pipeline-error`, `fix-orchestra-pipeline`).
 It records past pipeline fixes and discovered patterns — not MCP wiring or REST details (see `references/orchestra/README.md`).
 
 ## How this file works

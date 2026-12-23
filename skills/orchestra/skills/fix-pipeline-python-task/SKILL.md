@@ -9,7 +9,7 @@ description: >
   identify-pipeline-error — this skill is the FIX half.
 ---
 
-Locate the script → check what it lands → fix → validate → confirm → merge/save. Narrate each step briefly, like a data engineer. Never print secrets/tokens.
+Locate the script → check what it lands → fix → validate → confirm → ask → merge/save. Narrate each step briefly, like a data engineer. Never print secrets/tokens.
 
 ## 0. Access
 
@@ -93,7 +93,7 @@ Poll `GET /pipeline_runs/<RID>` (MCP `get_pipeline_run`) ~every 20s, one line pe
 ```
 A very-fast `SUCCEEDED` can be a stale first read — re-check `completedAt`/`message`. On failure, diagnose the new error (getting *further* is progress) and loop to §3.
 
-**Confirm the whole pipeline, not just the Python task.** "Fixed" means the *pipeline run* is `SUCCEEDED` with every task green — list its task runs (`GET /task_runs?pipeline_ids=<PID>` filtered to the RID) and confirm none are `FAILED`. The most common trap: the Python load goes green but the downstream **dbt** task fails because it didn't expect the new/changed column — that's exactly why you run downstream (and why schema changes must be additive, §4). Then **also verify the data landed** (§4: row count > 0, expected columns present) — a Python task can exit 0 yet write nothing. When green end-to-end, merge the PR (or finalise the inline fix), and re-run with the original params to prove the real config works.
+**Confirm the whole pipeline, not just the Python task.** "Fixed" means the *pipeline run* is `SUCCEEDED` with every task green — list its task runs (`GET /task_runs?pipeline_ids=<PID>` filtered to the RID) and confirm none are `FAILED`. The most common trap: the Python load goes green but the downstream **dbt** task fails because it didn't expect the new/changed column — that's exactly why you run downstream (and why schema changes must be additive, §4). Then **also verify the data landed** (§4: row count > 0, expected columns present) — a Python task can exit 0 yet write nothing. When green end-to-end, **stop and ask before merging**: give the PR's full URL, what changed and the validation run's ID, and wait for the user's go-ahead. "Fix it" isn't that go-ahead. Once they approve, merge the PR (or finalise the inline fix) and re-run with the original params to prove the real config works.
 
 ## 7. Summary
 

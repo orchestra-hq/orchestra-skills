@@ -6,10 +6,10 @@ description: >
   it can also run standalone if the user points directly at a broken dbt task. Succinct,
   API-first workflow refined from real fixes. Identification/classification lives in
   identify-pipeline-error — this skill is the FIX half: reproduce → fix → validate on a branch →
-  confirm → merge.
+  confirm → ask → merge.
 ---
 
-Fix → validate on a branch → confirm → merge. Narrate each step briefly, like a data engineer. Never print secrets/tokens.
+Fix → validate on a branch → confirm → ask → merge. Narrate each step briefly, like a data engineer. Never print secrets/tokens.
 
 ## 0. Access
 
@@ -75,7 +75,7 @@ Poll `GET /pipeline_runs/<RID>` (MCP `get_pipeline_run`) ~every 20s, one line pe
 ```
 A very-fast `SUCCEEDED` can be a stale first read — re-check `completedAt`/`message` before trusting it. On failure, immediately diagnose the new error (it's progress if the run got *further*) and loop to step 3.
 
-**Confirm the whole pipeline, not just the dbt task.** "Fixed" means the *pipeline run* is `SUCCEEDED` with every task green — not just that the dbt task passed. Check the run status, then list its task runs (`GET /task_runs?pipeline_ids=<PID>` filtered to the RID) and confirm none are `FAILED`. A downstream task (reverse-ETL, BI refresh, notification) can fail on the dbt output even when dbt itself is fine. When green end-to-end, merge the PR. As a last check, re-run with the **original** failing params to prove the real config is fixed.
+**Confirm the whole pipeline, not just the dbt task.** "Fixed" means the *pipeline run* is `SUCCEEDED` with every task green — not just that the dbt task passed. Check the run status, then list its task runs (`GET /task_runs?pipeline_ids=<PID>` filtered to the RID) and confirm none are `FAILED`. A downstream task (reverse-ETL, BI refresh, notification) can fail on the dbt output even when dbt itself is fine. When green end-to-end, **stop and ask before merging**: give the PR's full URL, what changed and the validation run's ID, and wait for the user's go-ahead. "Fix it" isn't that go-ahead. Once they approve, merge the PR and, as a last check, re-run with the **original** failing params to prove the real config is fixed.
 
 ## 6. Summary
 
@@ -84,7 +84,7 @@ A very-fast `SUCCEEDED` can be a stale first read — re-check `completedAt`/`me
 - Final run: <id> — SUCCEEDED
 - Root cause: <one line; note if reported error masked deeper bugs>
 - Fixes: <table/list of file → bug → fix>
-- PR: <link, merged>
+- PR: <link, merged after the user approved>
 ```
 
 ## Notes

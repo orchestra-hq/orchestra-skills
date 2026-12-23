@@ -5,12 +5,13 @@ description: >
   user wants to fix, debug, retry, or understand a failed Orchestra pipeline — e.g. "fix my
   pipeline", "what's broken", "why did my pipeline fail", "debug this run", "retry it" — or pastes
   an Orchestra run URL, a UUID, a pipeline name/alias, an error message, or a Slack/alert message.
-  This skill does NOT fix anything itself beyond a few categories. It GETs the pipeline run and the
-  task runs, identifies which task failed, its integration, and the cause, then HANDS OFF to the
-  right fixer: a Python task code issue → fix-pipeline-python-task; a dbt task code/config issue →
-  fix-pipeline-dbt-task; an Orchestra-platform/configuration issue → fix-orchestra-pipeline. All
-  other causes (data quality, vendor/ingestion, auth, network, timeout/infra, upstream, and other
-  integrations) are handled here.
+  Also use it when the user wants to review the fix before it's merged ("triage my pipeline",
+  "prepare a fix but don't merge yet"), or when nothing failed but the output looks wrong ("this
+  dashboard is stale", "the numbers are off"). This skill does NOT fix anything itself beyond a few
+  categories. It finds which task failed and why, then HANDS OFF to the right fixer: a Python task
+  code issue → fix-pipeline-python-task; a dbt task code/config issue → fix-pipeline-dbt-task; an
+  Orchestra-platform/configuration issue → fix-orchestra-pipeline. All other causes (data quality,
+  vendor, auth, network, timeout, upstream) are handled here.
 ---
 
 # Identify Pipeline Error
@@ -66,10 +67,8 @@ The user may give you several forms. Extract the IDs before doing anything else.
 
 - **Orchestra URL** — pull UUIDs from the path:
   ```
-  https://app.getorchestra.io/pipeline-runs/{pipeline_run_id}
-  https://app.getorchestra.io/pipeline-runs/{pipeline_run_id}/task-runs/{task_run_id}
-  https://app.getorchestra.io/pipelines/{pipeline_id}/runs/{pipeline_run_id}
-  https://app.getorchestra.io/pipelines/{pipeline_id}
+  https://app.getorchestra.io/pipeline-runs/{pipeline_run_id}/lineage    (or /task-runs)
+  https://app.getorchestra.io/pipelines/{pipeline_id}                    (or /edit, /configuration)
   ```
   Self-hosted instances use the same path structure on a different domain.
 - **Bare UUID** — try it as a pipeline run ID first (`get_pipeline_run` /
@@ -82,6 +81,7 @@ The user may give you several forms. Extract the IDs before doing anything else.
   one-line-per-pipeline triage table and ask which to take.
 - **Error text / Slack alert** — extract the pipeline/task names and find the run; the pasted error
   is evidence you'll use in Step 4, but still fetch the run so the fixer has IDs to work with.
+- **A symptom, with no failed run** ("the dashboard looks wrong") — see "Nothing failed" in §3.
 
 ## 2. GET the pipeline run
 
@@ -128,6 +128,12 @@ list_task_run_artifacts(<RID>, <TRID>)   # dbt: run_results.json is the tell for
 Don't deep-dive here. Reading full logs, reproducing locally, and downloading every artifact is the
 **fixer's** job — gather only what you need to route correctly.
 
+**Nothing failed, but the output is wrong.** Start at the task for the system the user named and
+walk upstream, one task at a time (e.g. Lightdash → dbt → Fivetran). For each, check its status, the
+last 7 days of commits to its repo, and its artifacts. Stop at the first commit or anomaly that
+explains the symptom. If a commit looks deliberate, ask whether it was meant before proposing a
+revert. If nothing turns up, list what you checked at each layer.
+
 ## 4. Identify the cause and ROUTE
 
 Classify using the failed task's integration + messages + minimal evidence, cross-referenced with
@@ -148,6 +154,18 @@ Pass the fixer everything it needs so it doesn't re-identify: **RID, PID, failed
 `taskParameters` (verbatim), branch/commit, and your cause classification.** If the fixer later
 discovers the category was wrong (e.g. a "dbt code" failure is really a data-quality test failure),
 it hands back here.
+
+**Review before merge.** No fix is merged until the user approves it, whichever fixer you hand to. If
+they asked to see it first ("triage", "prepare a fix", "don't merge yet"), also say so in the handoff:
+`Review before merge: yes`.
+
+1. Open the PR and validate it with a run on the fix branch. If the pipeline writes data, ask before
+   that run too.
+2. Once it passes, reply with the review summary in §6 and **stop**. The user reviews from it, so
+   always give the PR's full URL, not just its number. Merge nothing, and start no run on the
+   original branch.
+3. On approval, merge and carry on with the fixer's steps. On rejection, close the PR. If they ask
+   for changes, push them to the same PR, validate again and ask again.
 
 ## 5. Causes this skill handles itself
 
@@ -193,6 +211,18 @@ When handling a cause yourself (§5), present a compact diagnosis and a recommen
 - **Confidence:** High / Medium / Low
 
 **Recommended next step:** <one line — who does what, with the exact GRANT/IP/UI path if relevant>
+```
+
+When a fix is waiting for review (§4):
+
+```
+## Ready for review: `<pipeline name>`
+- **What broke:** <task and error>
+- **Why:** <root cause>
+- **Fix:** <PR's full URL> — <file and what changed>
+- **Branch run:** <run ID> on `<fix branch>` in <environment> — SUCCEEDED
+
+Reply `merge` to merge it and rerun the pipeline, or `reject` to close the PR.
 ```
 
 ## Notes
