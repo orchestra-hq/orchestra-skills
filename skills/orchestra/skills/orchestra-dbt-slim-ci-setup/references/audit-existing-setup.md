@@ -37,12 +37,13 @@ Git-backed pipelines: read the repo YAML, not only the stored definition.
 
 | Signal | Why it matters |
 |--------|----------------|
-| Separate CI-only dbt pipeline or second dbt task for CI | Own artifact history: `latest_production` is empty or stale, so `state:modified` selects everything or nothing |
+| Separate CI-only dbt pipeline or second dbt task for CI (one that only drops CI schemas is fine) | Own artifact history: `latest_production` is empty or stale, so `state:modified` selects everything or nothing |
 | Python task exporting `manifest.json` (S3/GCS), `run_type == 'CI'` conditions, `PreProd` environment | Manual pattern superseded by `latest_production`; extra moving parts to retire |
 | GHA job running `dbt` directly with warehouse secrets | Bypasses Orchestra; credentials duplicated in GitHub |
 | `--target` appended to task `commands` | Only the last `;`-chained command gets it |
 | Fixed `max_active` / `on_limit` on a shared prod + CI pipeline | With the default `SKIP`, PR runs are `SKIPPED` while prod runs and the check still passes; prod deploys triggered by a merge are skipped behind a scheduled run |
-| `run-pipeline` below v1.7.0 or no `cancel_on_exit` | Superseded PR runs keep building into the same schema |
+| CI clean-up, or any `--target ci` run, through the production task on the default branch | Replaces `latest_production`; the next PR's `--defer` reads a dropped schema |
+| `run-pipeline` below v1.7.0, `cancel_on_exit: false`, or no workflow `concurrency` with `cancel-in-progress` | Superseded PR runs keep building into the same schema |
 | CI on the `prod` target or prod schemas | PR code writes to production data |
 | No per-PR schema / no clean-up | PRs collide in one CI schema; schemas pile up |
 | CI pipeline with no successful run in 30+ days | Abandoned attempt still triggered by GHA, or dead weight |
@@ -60,12 +61,12 @@ One row per component of the docs pattern. Real state only; fold evidence into t
 
 Components: one prod pipeline + one dbt task for CI · parametrised `dbt_command` / `dbt_branch` ·
 `latest_production` populated · `ci` target in connection · per-PR schema · per-env concurrency ·
-PR workflow (CI env, `cancel_on_exit`) · deploy on merge · schema clean-up · incremental variant
+PR workflow (CI env, `concurrency`, `cancel_on_exit`) · deploy on merge · schema clean-up · incremental variant
 (only if the project has incremental models).
 
 ### 4. Fix plan
 
-Numbered, in dependency order. Tag each step:
+Numbered, in dependency order, ending by asking which steps to start. Tag each step:
 
 - **[agent, approval]** — the agent does it after an explicit yes (commit YAML, `update_pipeline`, workflow edits, `pause_pipeline`).
 - **[manual]** — the user does it (GitHub secrets, connection `profiles.yml`, environment variables when no MCP tool is available).

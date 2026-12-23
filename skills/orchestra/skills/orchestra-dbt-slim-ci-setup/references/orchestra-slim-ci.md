@@ -32,6 +32,7 @@ Consolidated pointers for **orchestra-dbt-slim-ci-setup**. Detail lives in sibli
 | File | Purpose |
 |------|---------|
 | [../templates/pipeline-inputs-snippet.yml](../templates/pipeline-inputs-snippet.yml) | Pipeline inputs + dbt task parameters |
+| [../templates/clean-up-pipeline.yml](../templates/clean-up-pipeline.yml) | Separate pipeline that drops a closed PR's CI schema |
 | [../templates/github-dbt-slim-ci.yml](../templates/github-dbt-slim-ci.yml) | GHA workflow: PR Slim CI, deploy on merge, CI schema clean-up |
 | [../templates/github-dbt-slim-ci-incremental.yml](../templates/github-dbt-slim-ci-incremental.yml) | Incremental variant, both strategies: `dbt clone` + `modified_incremental` selector, or `--defer` only; `--favor-state`; when `--defer` is still needed after the clone |
 | [../templates/dbt/generate_schema_name.sql](../templates/dbt/generate_schema_name.sql) | Per-PR `ci_<PR number>` schema routing |

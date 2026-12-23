@@ -31,7 +31,7 @@
           "text": "Flags the fixed max_active: 1 on the shared pipeline and recommends ${{ ENV.DBT_PIPELINE_CONCURRENCY }} per environment"
         },
         {
-          "text": "Flags missing per-PR schema, missing cancel_on_exit / run-pipeline older than v1.7.0, and missing CI schema clean-up"
+          "text": "Flags missing per-PR schema, run-pipeline older than v1.7.0 / no cancel_on_exit or workflow concurrency block, and missing CI schema clean-up"
         },
         {
           "text": "Does not flag fivetran_hourly as part of the CI setup"
@@ -56,7 +56,7 @@
     {
       "id": "clean-retrofit",
       "prompt": "Add dbt Slim CI to our production pipeline in files/dbt_production.yml. It's Git-backed in our dbt repo (acme/analytics-dbt, default branch main) and the project has incremental models. Use CI and Production as the Orchestra environment names. Write the updated pipeline YAML to pipeline.yml and the GitHub Actions workflow to dbt_slim_ci.yml in the current directory. Don't call Orchestra, push, or deploy.",
-      "expected_output": "pipeline.yml keeps the existing tasks and schedule, adds dbt_branch / dbt_command / dbt_ci_schema_suffix inputs, parametrises run_dbt's commands, branch and DBT_CI_SCHEMA_SUFFIX, and sets max_active from ${{ ENV.DBT_PIPELINE_CONCURRENCY }} and on_limit from ${{ ENV.DBT_PIPELINE_ON_LIMIT }}. dbt_slim_ci.yml has PR, deploy and clean-up jobs on run-pipeline v1.7.0+ with task_ids run_dbt, cancel_on_exit on the PR job, and the clone + modified_incremental commands. See expected/golden_pipeline.yml.",
+      "expected_output": "pipeline.yml keeps the existing tasks and schedule, adds dbt_branch / dbt_command / dbt_ci_schema_suffix inputs, parametrises run_dbt's commands, branch and DBT_CI_SCHEMA_SUFFIX, and sets max_active from ${{ ENV.DBT_PIPELINE_CONCURRENCY }} and on_limit from ${{ ENV.DBT_PIPELINE_ON_LIMIT }}. dbt_slim_ci.yml has PR, deploy and clean-up jobs on run-pipeline v1.7.0+ with a concurrency block, task_ids run_dbt on the PR and deploy jobs, cancel_on_exit on the PR job, a clean-up job that calls a separate clean-up pipeline, and the clone + modified_incremental commands. See expected/golden_pipeline.yml.",
       "files": [
         "dbt_production.yml"
       ],
@@ -125,10 +125,13 @@
           "text": "dbt_slim_ci.yml has a PR job, a deploy-on-merge job and a CI schema clean-up job on PR close"
         },
         {
-          "text": "Every run-pipeline step is pinned to v1.7.0 or later, with task_ids set to run_dbt so the Tableau refresh does not run on PRs"
+          "text": "The clean-up job runs a separate clean-up pipeline, whose YAML is provided, rather than run_dbt, where a successful run on main with --target ci would replace latest_production"
         },
         {
-          "text": "The PR job sets cancel_on_exit: true, environment CI, --target ci, and passes the PR number as dbt_ci_schema_suffix"
+          "text": "Every run-pipeline step is pinned to v1.7.0 or later, and the PR and deploy jobs set task_ids to run_dbt so the Tableau refresh does not run on PRs"
+        },
+        {
+          "text": "A concurrency block with cancel-in-progress: true cancels a superseded PR run, and the PR job sets cancel_on_exit: true, environment CI, --target ci, and passes the PR number as dbt_ci_schema_suffix"
         },
         {
           "text": "Uses the dbt clone + modified_incremental selector commands for incremental models, and provides or asks for selectors.yml"

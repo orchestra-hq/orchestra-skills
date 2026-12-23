@@ -37,6 +37,12 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Fix:** Set `production_run_identifier` on the dbt task to the intended branch or commit SHA (not tags). Ensure default branch in Git matches Orchestra expectation.
 
+### `--defer` reads a CI schema that no longer exists
+
+**Symptoms:** A PR run fails because `ci_<another PR's number>` does not exist, usually after another PR closed.
+
+**Fix:** A clean-up or other `--target ci` run went through the production task on the default branch and replaced its `latest_production`. Run production once to restore it, then move the clean-up to its own pipeline ([templates/clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)).
+
 ### CI target / profile mismatch
 
 **Symptoms:** `dbt` errors on unknown target; workflow passes `--target ci` but Orchestra connection lacks that output.
@@ -71,7 +77,7 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Symptoms:** Two Orchestra runs build into the same `ci_<PR number>` schema after a new push.
 
-**Fix:** `cancel_on_exit: true` on the PR job, with `orchestra-hq/run-pipeline@v1.7.0` or later.
+**Fix:** a workflow `concurrency` block with `cancel-in-progress: true`, so GitHub cancels the older job, and `orchestra-hq/run-pipeline@v1.7.0` or later without `cancel_on_exit: false`, so its Orchestra run is cancelled too.
 
 ### PR runs SKIPPED
 
@@ -89,7 +95,7 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Symptoms:** `drop_ci_schema` not found, or fork PRs fail.
 
-**Fix:** The macro must be on the default branch (clean-up runs with `dbt_branch: main`). Fork PRs cannot read secrets; the template skips them.
+**Fix:** The macro must be on the default branch (the clean-up pipeline checks it out). Fork PRs cannot read secrets; the template skips them.
 
 ### Anything else
 

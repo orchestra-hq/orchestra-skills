@@ -1,0 +1,29 @@
+# Orchestra pipeline that drops a closed PR's ci_<PR number> schema.
+# Keep it separate from the production pipeline: any successful run of the production dbt task on
+# the default branch becomes its latest_production, so a clean-up sent through it would point the
+# next PR's --defer at the schema it just dropped.
+# No schedule, no concurrency limit and no dbt state needed. Use the same connection,
+# package_manager and python_version as the production dbt task. With no `branch` set, the
+# drop_ci_schema macro must be on the dbt repo's default branch.
+
+version: v1
+name: dbt CI clean-up
+inputs:
+  dbt_ci_schema_suffix:
+    type: string
+pipeline:
+  clean_up:
+    tasks:
+      drop_ci_schema:
+        integration: DBT_CORE
+        integration_job: DBT_CORE_EXECUTE
+        parameters:
+          commands: dbt run-operation drop_ci_schema --target ci
+          package_manager: PIP
+          python_version: '3.12'
+          environment_variables: '{"DBT_CI_SCHEMA_SUFFIX": "${{ inputs.dbt_ci_schema_suffix }}"}'  # a JSON string, not a mapping
+        depends_on: []
+        name: drop CI schema
+        connection: <dbt_core_connection_id>
+    depends_on: []
+    name: clean up
