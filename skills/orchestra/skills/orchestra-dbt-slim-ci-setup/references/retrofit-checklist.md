@@ -21,7 +21,7 @@ Inventory the **existing production** dbt pipeline before editing. Prefer **one 
 | `configuration.concurrency.max_active` | `${{ ENV.DBT_PIPELINE_CONCURRENCY }}` (see Concurrency below) |
 | `configuration.concurrency.on_limit` | `${{ ENV.DBT_PIPELINE_ON_LIMIT }}` (see Concurrency below) |
 | `production_run_identifier` | Set only if baseline ≠ dbt repo default branch (branch name or commit SHA; **git tags are not supported**). An identifier that does not resolve leaves `latest_production` empty for that run |
-| CI schema clean-up | Its own pipeline ([clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)). **Never** `--target ci` through the production task on the default branch: that run becomes `latest_production` |
+| CI schema clean-up | Its own pipeline ([clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)). **Never** through the production task, whatever the target: that run becomes `latest_production` |
 | Dedicated CI-only pipeline **or a second dbt Core task for CI** | **Avoid** — artifact history is per task, so a new task's `latest_production` is empty (or missing) until that task itself succeeds on the default branch |
 
 ## Minimal YAML patch

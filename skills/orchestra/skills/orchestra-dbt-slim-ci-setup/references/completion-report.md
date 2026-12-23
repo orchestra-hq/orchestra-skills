@@ -41,7 +41,13 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Symptoms:** A PR run fails because `ci_<another PR's number>` does not exist, usually after another PR closed.
 
-**Fix:** A clean-up or other `--target ci` run went through the production task on the default branch and replaced its `latest_production`. Run production once to restore it, then move the clean-up to its own pipeline ([templates/clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)).
+**Fix:** A clean-up or other `--target ci` run went through the production task on the default branch and replaced its `latest_production`. Run the full production build once to restore it, then move the clean-up to its own pipeline ([templates/clean-up-pipeline.yml](../templates/clean-up-pipeline.yml)).
+
+### Merge deploy passes but builds nothing
+
+**Symptoms:** The deploy's log says `state:modified+` matches no nodes, and the merged change isn't in production.
+
+**Fix:** A clean-up run went through the production task and replaced its `latest_production` with a manifest of the merged code, so nothing looks modified. Run the full production build once, not `state:modified+`, then move the clean-up to its own pipeline as above. Don't switch the clean-up to `--target prod`: the deploy still skips, and `drop_ci_schema` drops the production schema.
 
 ### CI target / profile mismatch
 
