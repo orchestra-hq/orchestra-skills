@@ -497,9 +497,16 @@ wrong downstream: write
 `${{ ORCHESTRA.PIPELINE_RUN_TASKS['<task_id>'].OUTPUTS['results'][0]['ORDER_ID'] }}`, not
 `['order_id']`. The matching sensor is `ORACLE_QUERY` in `SensorChecksEnum`, which passes once the
 query returns at least one row and maps up to 1,000 rows to `outputs.results` with the same
-upper-case keys; its connect and query budgets are a few seconds each, so a sensor query needs to be
-cheap. See [Oracle Database](https://docs.getorchestra.io/docs/integrations/oracle) and
-[Run SQL](https://docs.getorchestra.io/docs/integrations/oracle/oracle_run_query).
+upper-case keys -- past that the output is truncated and the check message records it. Its budgets
+are fixed and tight: three seconds to connect, then four for the query, after which the check ends
+with `Query did not finish within 4 seconds.` So a sensor query has to be cheap and well indexed,
+and wants a `FETCH FIRST 1 ROW ONLY` unless the downstream tasks need the rows themselves. One
+thing to settle before designing around any of this: Oracle is a **COMMUNITY** integration, so it
+may not be visible on the account at all, and edge cases are less validated than a supported
+integration's -- try it outside production first. See
+[Oracle Database](https://docs.getorchestra.io/docs/integrations/oracle),
+[Run SQL](https://docs.getorchestra.io/docs/integrations/oracle/oracle_run_query) and
+[Oracle Database sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/oracle).
 
 ### `compute_resource_id` pins a task to self-managed compute
 

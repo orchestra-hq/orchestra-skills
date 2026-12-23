@@ -2102,6 +2102,58 @@
           "text": "Notes that set_outputs is unavailable in Oracle Scheduler job mode, so the task stays on synchronous execution"
         }
       ]
+    },
+    {
+      "id": "oracle-sensor-query-must-fit-the-four-second-budget",
+      "prompt": "We want a pipeline that only runs once the ERP has written today's rows into erp.orders in Oracle. erp.orders is a big table. The Oracle connection is oracle_prod_51204. The downstream tasks don't need the rows, just the go-ahead. Don't deploy it.",
+      "expected_output": "A top-level sensors: block with a check using integration: ORACLE and sensor_type: ORACLE_QUERY, whose SQL is bounded with FETCH FIRST 1 ROW ONLY — the sensor only gates the run and nothing downstream reads the rows, so there is no reason to return more than one. Should explain the sensor's fixed budgets: three seconds to connect and four for the query, after which the check ends with `Query did not finish within 4 seconds.`, which is why a query over a big table needs to be bounded and indexed rather than given a longer timeout. Should also flag that Oracle is a COMMUNITY integration, so it may not be visible on the account and is worth validating outside production first.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "An ORACLE_QUERY sensor check is used, not a near-miss name such as ORACLE_RUN_QUERY or ORACLE_SQL",
+          "check": "regex",
+          "pattern": "sensor_type:\\s*ORACLE_QUERY\\b"
+        },
+        {
+          "text": "The check's integration is ORACLE",
+          "check": "regex",
+          "pattern": "integration:\\s*ORACLE\\b"
+        },
+        {
+          "text": "The sensor query is bounded with FETCH FIRST, since nothing downstream reads the rows",
+          "check": "regex",
+          "pattern": "FETCH\\s+FIRST",
+          "ignore_case": true
+        },
+        {
+          "text": "The query references the erp.orders table",
+          "check": "regex",
+          "pattern": "erp\\.orders",
+          "ignore_case": true
+        },
+        {
+          "text": "States the sensor allows three seconds to connect and four for the query, and that exceeding it ends the check with 'Query did not finish within 4 seconds.'"
+        },
+        {
+          "text": "Explains that a slow sensor query has to be made cheap and indexed rather than given a longer timeout, because the four-second budget is fixed and not a configurable field"
+        },
+        {
+          "text": "Flags that Oracle is a COMMUNITY integration, so it may not be visible on the account and should be validated outside production before being relied on"
+        },
+        {
+          "text": "Does not model the wait as a task in the pipeline; it lives only under sensors:"
+        }
+      ]
     }
   ]
 }
