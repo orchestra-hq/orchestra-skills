@@ -42,7 +42,8 @@ Git-backed pipelines: read the repo YAML, not only the stored definition.
 | GHA job running `dbt` directly with warehouse secrets | Bypasses Orchestra; credentials duplicated in GitHub |
 | `--target` appended to task `commands` | Only the last `;`-chained command gets it |
 | Fixed `max_active` / `on_limit` on a shared prod + CI pipeline | With the default `SKIP`, PR runs are `SKIPPED` while prod runs and the check still passes; prod deploys triggered by a merge are skipped behind a scheduled run |
-| CI clean-up (any target), or any `--target ci` run, through the production task on the default branch | Replaces `latest_production`: the next PR's `--defer` reads a dropped schema, and the merge deploy can build nothing and still pass. With `--target prod`, `drop_ci_schema` drops the production schema |
+| CI clean-up (any target), or any `--target ci` run, through the production task on the default branch | Replaces `latest_production`: the next PR's `--defer` reads a dropped schema, and the merge deploy can build nothing and still pass |
+| `drop_ci_schema` without the `target.name != 'ci'` check | Made before the guard was added. On any other target it drops that target's schema: with `--target prod`, production. Add the guard from [../templates/dbt/drop_ci_schema.sql](../templates/dbt/drop_ci_schema.sql) |
 | `run-pipeline` below v1.7.0, `cancel_on_exit: false`, or no workflow `concurrency` with `cancel-in-progress` | Superseded PR runs keep building into the same schema |
 | CI on the `prod` target or prod schemas | PR code writes to production data |
 | No per-PR schema / no clean-up | PRs collide in one CI schema; schemas pile up |

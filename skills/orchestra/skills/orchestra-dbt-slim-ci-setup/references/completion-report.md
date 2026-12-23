@@ -47,7 +47,13 @@ Omit empty lines. `latest_production` not yet populated goes under **Still missi
 
 **Symptoms:** The deploy's log says `state:modified+` matches no nodes, and the merged change isn't in production.
 
-**Fix:** A clean-up run went through the production task and replaced its `latest_production` with a manifest of the merged code, so nothing looks modified. Run the full production build once, not `state:modified+`, then move the clean-up to its own pipeline as above. Don't switch the clean-up to `--target prod`: the deploy still skips, and `drop_ci_schema` drops the production schema.
+**Fix:** A clean-up run went through the production task and replaced its `latest_production` with a manifest of the merged code, so nothing looks modified. Run the full production build once, not `state:modified+`, then move the clean-up to its own pipeline as above. Don't switch the clean-up to `--target prod`: the deploy still skips, and a `drop_ci_schema` copied before its target guard was added drops the production schema.
+
+### `drop_ci_schema only runs on the ci target`
+
+**Symptoms:** The clean-up fails with this message. Nothing was dropped.
+
+**Fix:** Run it with `--target ci`. If the CI target has another name, change `ci` to it in both `drop_ci_schema` and `generate_schema_name`.
 
 ### CI target / profile mismatch
 
