@@ -139,34 +139,43 @@ Use for:
 - checking pipeline metadata including `storageProvider`
 
 ### `get_pipeline`
-Read-only. Fetch a single pipeline's full definition by selector. Provide exactly one selector:
+Read-only. Fetch a single pipeline's metadata: `storageProvider`, `defaultBranch`, version numbers. Provide exactly one selector:
 - `pipeline_id`, **or**
 - `alias`, **or**
 - `repository` + `yaml_path` (both required together)
 
 Optional: `version`, `branch`, `commit`.
 
-Use for reading the full stored pipeline definition (e.g. when `list_pipelines` metadata is not enough). For Git-backed pipelines, the repo YAML remains the source of truth for edits.
+### `get_pipeline_data`
+Read-only. Fetch a pipeline's full definition. Same selectors and optional arguments as
+`get_pipeline`.
+
+Use for reading the definition before a fix, and for checking that a merged fix is live. For Git-backed pipelines, the repo YAML remains the source of truth for edits.
 
 ### `start_pipeline`
 Required arguments:
-- `alias_or_pipeline_id`
+- `pipeline_id_or_alias`
 
 Optional arguments:
 - `branch`
 - `commit`
 - `environment`
-- `run_inputs`
+- `versionNumber` — for a draft of an Orchestra-backed pipeline. Left out, the published version runs
+- `taskIds`, with `continueDownstreamRun` to also run what follows them. Without `taskIds`,
+  `continueDownstreamRun` is rejected
+- `runInputs`
 - `inputSet` — name of one of the pipeline's
   [input sets](https://docs.getorchestra.io/docs/core-concepts/variables/inputs#input-sets),
-  filling every input `run_inputs` leaves out. A run uses at most one set, and `run_inputs` wins
+  filling every input `runInputs` leaves out. A run uses at most one set, and `runInputs` wins
   per input. A name the version being run doesn't declare is rejected with `400` and starts no
   run, so read the set names off the pipeline definition rather than guessing from the
   environment — an environment called `production` implies nothing about a set called `prod`.
 
-### `get_pipeline_run_status`
+### `get_pipeline_run`
 Required arguments:
 - `pipeline_run_id`
+
+Poll it with the `pipelineRunId` that `start_pipeline` returned, and read `runStatus`.
 
 ### `cancel_pipeline_run`
 Required arguments:
@@ -201,10 +210,9 @@ Use for creating Orchestra-backed pipelines.
 
 ### `update_pipeline`
 Arguments:
-- `alias` (required)
-- `data` (required)
-- `published` (optional, defaults false)
-- `storage_provider` (optional, defaults `ORCHESTRA`)
+- `pipelineId` or `alias` (one is required)
+- `data` (required) — the whole definition, not only the part that changed
+- `published` (required) — `false` saves a draft. Send `true` only once the user approves
 
 Use for updating Orchestra-backed pipelines only.
 
