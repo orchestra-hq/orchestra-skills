@@ -16,8 +16,8 @@ Each plugin is a single source of truth for its own skills — no generated copi
 | Fix a dbt task already identified as a dbt code/config issue | `fix-pipeline-dbt-task` | `skills/orchestra/skills/fix-pipeline-dbt-task/SKILL.md` |
 | Fix a Python task already identified as a code/dependency/schema issue | `fix-pipeline-python-task` | `skills/orchestra/skills/fix-pipeline-python-task/SKILL.md` |
 | Fix an Orchestra-platform/config issue (or repo code fix with no dedicated skill); retry/explain a failure without a merge gate | `fix-orchestra-pipeline` | `skills/orchestra/skills/fix-orchestra-pipeline/SKILL.md` |
-| Prepare a fix on a branch, validate, summarize, and stop for approval | `triage-orchestra-pipeline` | `skills/orchestra/skills/triage-orchestra-pipeline/SKILL.md` |
-| Downstream symptom with no obvious pipeline error | `triage-orchestra-pipeline` (symptom-first path) | same |
+| Prepare a fix on a branch, validate, summarize, and stop for approval | `identify-pipeline-error` (Review before merge) | `skills/orchestra/skills/identify-pipeline-error/SKILL.md` |
+| Downstream symptom with no obvious pipeline error | `identify-pipeline-error` (Nothing failed, but the output is wrong) | same |
 | Set up dbt Slim CI in Orchestra on an existing production pipeline | `orchestra-dbt-slim-ci-setup` | `skills/orchestra/skills/orchestra-dbt-slim-ci-setup/SKILL.md` |
 
 Read the full `SKILL.md` for the matching skill before changing pipelines, opening pull requests, or calling external APIs.
@@ -49,7 +49,7 @@ Skill `SKILL.md` files reference shared docs with paths relative to the skill fo
 2. **Parse input early** — Orchestra UI URLs, bare UUIDs, pipeline aliases, pasted errors, and alert text are all valid entry points; the fix skill documents extraction rules.
 3. **Evidence before theory** — Prefer `list_task_run_logs`, `download_task_run_log`, artifacts, and `list_operations` over guessing from status fields alone.
 4. **Learning is optional** — Recording fixes is deferred to the calling client's persistent memory; never commit workspace-specific fix history. Add only generic, reusable patterns to `pipeline/diagnosis-patterns.md`.
-5. **Triage gate** — The triage skill must not merge to the default branch without explicit user approval (`merge`, `yes`, `approve`, and similar).
+5. **Merge gate** — `identify-pipeline-error` and the `fix-*` skills must not merge to the default branch without explicit user approval (`merge`, `yes`, `approve`, and similar).
 
 ## Repository layout
 
@@ -68,7 +68,6 @@ skills/
       fix-pipeline-dbt-task/
       fix-pipeline-python-task/
       fix-orchestra-pipeline/
-      triage-orchestra-pipeline/
       edit-orchestra-pipeline/        # author & maintain
       merge-duplicate-pipelines/
       build-data-reconciliation-pipeline/
