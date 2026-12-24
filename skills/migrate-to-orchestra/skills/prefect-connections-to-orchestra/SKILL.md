@@ -190,7 +190,7 @@ pipeline:
 
 - [ ] Identify each Prefect block and the secret(s) it holds
 - [ ] Find the equivalent Orchestra connection type above
-- [ ] Create the connection in Orchestra — UI (Connections -> Integrations -> New connection), or the public API / Orchestra MCP, which is worth scripting when a deployment carries many blocks
+- [ ] Create the connection in Orchestra — UI (Connections -> Integrations -> New integration), or the public API / Orchestra MCP, which is worth scripting when a deployment carries many blocks
 - [ ] If the block's value already lives in AWS Secrets Manager or Azure Key Vault, set **Credential Store** on the connection instead of re-entering the value
 - [ ] Note the full connection name including the 5-digit suffix — read it from the create response or by listing connections, not by hand
 - [ ] Replace placeholder `connection: <name>` with the real name

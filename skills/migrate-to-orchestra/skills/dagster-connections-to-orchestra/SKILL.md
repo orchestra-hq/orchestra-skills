@@ -198,7 +198,7 @@ pipeline:
 
 - [ ] Identify each Dagster resource and the secret(s) it holds
 - [ ] Find the equivalent Orchestra connection type above
-- [ ] Create the connection in Orchestra — UI (Connections -> Integrations -> New connection), or the public API / Orchestra MCP, which is the faster route when a `Definitions` block wires up many resources at once
+- [ ] Create the connection in Orchestra — UI (Connections -> Integrations -> New integration), or the public API / Orchestra MCP, which is the faster route when a `Definitions` block wires up many resources at once
 - [ ] If the resource resolves its secret from AWS Secrets Manager or Azure Key Vault, point the connection at that store via **Credential Store** instead of re-keying the value
 - [ ] Note the full connection name including the 5-digit suffix — read it from the create response or by listing connections, not by hand
 - [ ] Replace placeholder `connection: <name>` with the real name
