@@ -20,6 +20,9 @@ Each test's SQL returns the violating rows; Orchestra compares the **row count**
 So `error_threshold_expression: '> 0'` means "fail if there is even one bad row." For tolerated
 noise, raise the error bar and warn earlier, e.g. `warn '> 0'`, `error '> 100'`.
 
+A `limit` in the query caps the row count: with `limit 100`, `error '> 100'` can never fail. Leave
+`limit` out unless the per-engine reference says to add one, and then set it above the threshold.
+
 **The point of this skill is to catch bad data, not to produce a green pipeline.** If profiling
 shows, say, a timestamp column that's ~70% valid dates with some values in the future, you write
 the future-date test with `error '> 0'` so it **fails** and surfaces the problem — you do **not**
@@ -56,9 +59,18 @@ something runnable, and note it should be moved to git.
 
 Commit and push the branch, then register via the Orchestra MCP:
 ```
-mcp__orchestramcp__import_pipeline(yaml="<contents of orchestra/<name>.yml>")
+mcp__orchestramcp__import_pipeline(
+  storageProvider="GITHUB",            # or GITLAB, BITBUCKET, AZURE_DEVOPS
+  repository="<repository>",           # written as `list_pipelines` shows it
+  yamlPath="orchestra/<name>.yml",
+  defaultBranch="<default-branch>",
+  workingBranch="<feature-branch>",
+  alias="<alias>",
+)
 ```
-This returns the pipeline UUID — save it. If the alias already exists, this updates it in place.
+This returns the pipeline UUID — save it. Always send `workingBranch`: without it, Orchestra imports
+from the default branch and turns the schedule on at once. An alias can be used only once, so don't
+import a pipeline that's already registered: push the branch and run it.
 Validate first with `validate_pipeline` if available.
 
 ## Trigger on the branch, poll, and report honestly
@@ -67,7 +79,9 @@ Validate first with `validate_pipeline` if available.
 mcp__orchestramcp__start_pipeline(pipeline_id_or_alias="<pipeline-uuid>", branch="<feature-branch>")
 mcp__orchestramcp__get_pipeline_run(pipeline_run_id="<run-uuid>")
 ```
-Poll until the status is terminal (not `RUNNING`/`CREATED`). Surface the UI link:
+Poll until the status is terminal (not `RUNNING`/`CREATED`), then read each test's result with
+`list_task_runs_for_pipeline_run`. It returns 10 a page by default, so send `page_size=50` and check
+for more pages. Surface the UI link:
 `https://app.getorchestra.io/pipeline-runs/<run-uuid>/lineage`.
 
 **Interpreting results — a failed test is often the right answer:**

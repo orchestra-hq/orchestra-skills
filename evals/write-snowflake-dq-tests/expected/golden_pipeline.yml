@@ -16,8 +16,7 @@ pipeline:
         parameters:
           statement: 'select * from ANALYTICS.${{ MATRIX.dq_inputs[''schema''] }}
             .${{ MATRIX.dq_inputs[''table''] }}
-            where ${{ MATRIX.dq_inputs[''column''] }} is null
-            limit 100'
+            where ${{ MATRIX.dq_inputs[''column''] }} is null'
           error_threshold_expression: '> 0'
           warn_threshold_expression: '> 0'
         depends_on: []
@@ -47,8 +46,7 @@ pipeline:
             from ANALYTICS.${{ MATRIX.dq_inputs[''schema''] }}
             .${{ MATRIX.dq_inputs[''table''] }}
             group by ${{ MATRIX.dq_inputs[''column''] }}
-            having count(*) > 1
-            limit 100'
+            having count(*) > 1'
           error_threshold_expression: '> 0'
           warn_threshold_expression: '> 0'
         depends_on: []
@@ -69,7 +67,7 @@ pipeline:
         integration: SNOWFLAKE
         integration_job: SNOWFLAKE_RUN_TEST
         parameters:
-          statement: 'select * from ANALYTICS.${{ MATRIX.dq_inputs[''schema''] }}
+          statement: 'select max(${{ MATRIX.dq_inputs[''column''] }}) as latest from ANALYTICS.${{ MATRIX.dq_inputs[''schema''] }}
             .${{ MATRIX.dq_inputs[''table''] }}
             having max(${{ MATRIX.dq_inputs[''column''] }}) < dateadd(day, -1, current_timestamp())'
           error_threshold_expression: '> 0'

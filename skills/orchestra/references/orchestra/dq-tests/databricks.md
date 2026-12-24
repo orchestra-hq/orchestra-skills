@@ -26,9 +26,9 @@ order by ordinal_position;
 
 -- per-column profile (adapt per type)
 select
-  count(*)                                              as rows,
+  count(*)                                              as row_count,
   count(<col>)                                          as non_null,
-  count(*) - count(<col>)                              as nulls,
+  count(*) - count(<col>)                              as null_count,
   round(100.0*(count(*)-count(<col>))/nullif(count(*),0),1) as null_pct,
   count(distinct <col>)                               as distinct_vals,
   min(<col>) as min_val, max(<col>) as max_val
@@ -50,12 +50,13 @@ broken** (these become failing tests).
 
 Each test is a SQL `SELECT` that **returns the violating rows**; Orchestra counts those rows and
 compares to the thresholds. Write the query so a non-empty result means "this is wrong."
+`select count(*) ...` always returns one row, so with `'> 0'` it always fails: return the bad rows.
 
 | Column kind | Tests to write | Violating-row SQL (Databricks SQL) |
 |---|---|---|
 | **Primary key / surrogate id** | not null; unique | `where id is null` · `select id from t group by id having count(*) > 1` |
 | **Foreign key** | referential integrity; not null if mandatory | `select c.fk from child c left anti join parent p on c.fk=p.id where c.fk is not null` |
-| **Timestamp / date** | not null (if expected); **not in the future**; not absurdly old; freshness; ordering | `where ts > current_timestamp()` · `where year(ts) < 2000` · `where created_at > updated_at` · freshness: `having max(ts) < current_timestamp() - interval <lag> hours` |
+| **Timestamp / date** | not null (if expected); **not in the future**; not absurdly old; freshness; ordering | `where ts > current_timestamp()` · `where year(ts) < 2000` · `where created_at > updated_at` · freshness: `select max(ts) as latest from t having max(ts) < current_timestamp() - interval <lag> hours` |
 | **Numeric measure** (amount, qty, count) | non-negative where it must be; plausible range; outliers | `where amount < 0` · `where x not between <lo> and <hi>` · outliers: `where abs(x-(select avg(x) from t)) > 3*(select stddev(x) from t)` |
 | **Category / status / enum** | values within the allowed set; cardinality sane | `where status not in ('NEW','OPEN','CLOSED')` · `where status is null` |
 | **Free text / string** | not blank; length bounds; placeholder junk; stray whitespace | `where coalesce(trim(col),'')=''` · `where length(col) > <max>` · `where lower(col) in ('n/a','na','null','none','test','-','unknown')` · `where col <> trim(col)` |
@@ -63,7 +64,7 @@ compares to the thresholds. Write the query so a non-empty result means "this is
 | **Boolean** | only true/false/null | `where bool_col is not null and bool_col not in (true,false)` |
 | **Percent / ratio** | within 0–100 (or 0–1) | `where pct not between 0 and 100` |
 | **Geo lat/lon** | bounds | `where lat not between -90 and 90 or lon not between -180 and 180` |
-| **Volume / whole table** | row count > 0; not a sudden drop vs history | `select 1 having (select count(*) from t) = 0` |
+| **Volume / whole table** | row count > 0; not a sudden drop vs history | `select 'empty table' as problem, count(*) as row_count from t having count(*) = 0` |
 | **Cross-column consistency** | logical relationships hold | `where end_date < start_date` · `where total <> line1 + line2` |
 | **Composite natural key** | unique together | `select k1,k2 from t group by k1,k2 having count(*) > 1` |
 
@@ -92,7 +93,7 @@ pipeline:
         parameters:
           warehouse_id: ${{ ENV.DATABRICKS_WAREHOUSE_ID }}
           statement: 'select * from <CATALOG>.${{ MATRIX.dq_inputs[''schema''] }}.${{ MATRIX.dq_inputs[''table''] }}
-            where ${{ MATRIX.dq_inputs[''column''] }} > current_timestamp() limit 100'
+            where ${{ MATRIX.dq_inputs[''column''] }} > current_timestamp()'
           error_threshold_expression: '> 0'      # any future timestamp is a real defect → FAIL
           warn_threshold_expression: '> 0'
         depends_on: []
@@ -115,7 +116,7 @@ pipeline:
         parameters:
           warehouse_id: ${{ ENV.DATABRICKS_WAREHOUSE_ID }}
           statement: 'select ${{ MATRIX.dq_inputs[''column''] }} from <CATALOG>.${{ MATRIX.dq_inputs[''schema''] }}.${{ MATRIX.dq_inputs[''table''] }}
-            group by ${{ MATRIX.dq_inputs[''column''] }} having count(*) > 1 limit 100'
+            group by ${{ MATRIX.dq_inputs[''column''] }} having count(*) > 1'
           error_threshold_expression: '> 0'
           warn_threshold_expression: '> 0'
         depends_on: []

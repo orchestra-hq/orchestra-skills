@@ -63,6 +63,8 @@ Load these before editing — the warehouse file is the part most often wrong if
       freshness via `DESCRIBE HISTORY`. On **dbt 2.x** that Orchestra fallback isn't what runs —
       implicit freshness comes from dbt's own metadata freshness instead — so don't carry the
       "Databricks can omit it" shortcut onto a 2.x project without checking (see the README).
+      With no load column on 2.x, author a `loaded_at_query` over the Delta history instead (query
+      in the Databricks warehouse file).
    4. **Nothing locatable** (MotherDuck/DuckDB, Redshift, Fabric, Postgres, others with no obvious
       column and no simple metadata) → ask the user which column marks load time. Only leave that
       source's freshness unset if they can't say or explicitly want it skipped — and call it out.
@@ -73,8 +75,9 @@ Load these before editing — the warehouse file is the part most often wrong if
 3. **Check the dbt version — it decides two things.** Read `require-dbt-version` in
    `dbt_project.yml`, `dbt --version`, or the dbt packages installed for the task.
    1. **Is it supported?** SAO runs on dbt Core **1.10.x–1.12.x** and **dbt 2.x** (`>=2,<3`).
-      On dbt 2.x the project installs `pip install dbt-orchestra "dbt-oss>=2,<3"` and must not
-      have `dbt-core` or adapter packages alongside it — flag that if you see both. Below 1.10 is
+      On dbt 2.x the project's requirements declare `dbt-oss>=2,<3` and must not have `dbt-core`
+      or adapter packages alongside it — flag that if you see both. Don't tell the user to install
+      `dbt-orchestra`: Orchestra does that when SAO is on. Below 1.10 is
       outside what Orchestra supports: say so instead of authoring config that may not be consumed.
    2. **Placement.** 1.9+ → `freshness` under `config:`; 1.10+ and 2.x → `loaded_at_field` under
       `config:` too. If the project already uses an older root-level form, stay consistent with

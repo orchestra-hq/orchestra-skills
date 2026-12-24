@@ -47,6 +47,16 @@ config:
   loaded_at_field: ingested_at        # a Delta column, or _commit_timestamp
 ```
 
+No load column on dbt 2.x (or when you want the signal explicit): read the Delta history yourself,
+one query per table. Like the 1.x fallback, it counts any commit, including OPTIMIZE and VACUUM:
+
+```yaml
+tables:
+  - name: clickstream
+    config:
+      loaded_at_query: "select max(timestamp) from (describe history main.raw.clickstream)"
+```
+
 ## Unity Catalog
 
 With Unity Catalog, set the `catalog` on the source/profile so freshness resolves the three-level

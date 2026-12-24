@@ -156,17 +156,18 @@ From `list_assets`, report the share of assets with no operation in the last 7 d
 
 ## 3. Severity
 
-- **High** — security or data-loss risk, or a clear reliability hazard: literal secrets, unresolved references, production pipelines not git-backed, no failure alerting on live pipelines, admin-level credentials, missing or wrong concurrency (M).
+- **Critical** — a literal secret anywhere in a pipeline definition, whatever the environment. Treat it as exposed: it must be rotated.
+- **High** — security or data-loss risk, or a clear reliability hazard: unresolved references, production pipelines not git-backed, no failure alerting on live pipelines, admin-level credentials, missing or wrong concurrency (M).
 - **Medium** — cost, maintainability or governance drift: repeated tasks instead of MetaEngine, metadata off, unused connections, unused pipelines still scheduled, duplicated pipelines (N), insecure webhooks (P).
 - **Low** — polish: opportunistic checks (R), idle paused pipelines, hybrid fit, environments (O), stale assets (Q).
 
-Calibrate to impact; don't bury a High under a pile of Lows.
+Calibrate to impact; don't bury a Critical or High under a pile of Lows.
 
 ## 4. Score
 
 Compute it the same way every time:
 1. Take each check you assessed. Exclude manual and **Not assessed** checks entirely — neither numerator nor denominator.
-2. Weight by severity: High 5, Medium 3, Low 1.
+2. Weight by severity: Critical and High 5, Medium 3, Low 1.
 3. Credit: pass = full weight, partial = half, fail = 0. A check fails once however many pipelines it hits.
 4. **Score** = round(100 × Σcredit ÷ Σweight).
 5. **Coverage** = assessed ÷ assessable checks. Report it next to the score; if it's low (e.g. no definitions read), label the score **Provisional**.
@@ -202,7 +203,7 @@ Score: <NN>/100 — <band>  (<a>/<b> checks assessed; Provisional if low coverag
 | Stale assets                |        | 18% idle > 7 days |
 
 ### Top recommendations (priority order)
-1. <highest-impact gap> — <one line> → <doc link>
+1. **<severity>** — <highest-impact gap>: <one line> → <doc link>
 2. ...
 
 ### Check manually (not visible to the MCP)
