@@ -2,12 +2,13 @@ name: Validate Skills
 
 on:
   push:
-    paths: ['skills/**', '.claude-plugin/**', '.cursor-plugin/**']
+    paths: ['skills/**', '.claude-plugin/**', '.cursor-plugin/**', '.synced-skills.json']
   pull_request:
     paths:
       - 'skills/**'
       - '.claude-plugin/**'
       - '.cursor-plugin/**'
+      - '.synced-skills.json'
       - '.github/workflows/validate-skills.yml'
 
 jobs:
@@ -41,6 +42,24 @@ jobs:
             echo "✗ No skills found under skills/*/skills/*/SKILL.md"
             failed=1
           fi
+          exit $failed
+
+      - name: Check synced skills are unchanged
+        run: |
+          # The Orchestra team maintains the skills in .synced-skills.json outside this
+          # repo, and a sync PR updates each folder and its git tree hash together. A
+          # folder that doesn't match its hash was edited here, and would block the next sync.
+          failed=0
+          entries="$(jq -r 'to_entries[] | "\(.key) \(.value)"' .synced-skills.json)"
+          while read -r name recorded; do
+            [ -n "$name" ] || continue
+            path="skills/orchestra/skills/$name"
+            actual="$(git rev-parse --verify --quiet "HEAD:$path" || true)"
+            if [ "$actual" != "$recorded" ]; then
+              echo "::error::$path is maintained by the Orchestra team outside this repo. Undo the change here and open an issue describing it instead (see AGENTS.md)."
+              failed=1
+            fi
+          done <<< "$entries"
           exit $failed
 
       - name: Check pipeline-validation hook
