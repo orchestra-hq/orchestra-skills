@@ -477,7 +477,8 @@ statement or block at 10 minutes and the whole script at 14, inside the task's o
 ceiling -- so anything longer has to be split across tasks or moved to the other mode, not given a
 bigger `timeout`. **`SCHEDULER_JOB`** submits the SQL as a one-off Oracle Scheduler job and can run
 as long as the task's timeout allows, but it is much narrower than it looks: exactly one PL/SQL
-block (a script separated by `/` is refused), at most 4,000 bytes including the `BEGIN`/`END`
+block -- a single plain `INSERT`, `UPDATE`, `DELETE` or `MERGE` is wrapped in one for you, but a
+script of several blocks separated by `/` is refused -- at most 4,000 bytes including the `BEGIN`/`END`
 Orchestra may add, no plain DDL (wrap `TRUNCATE` and friends in `EXECUTE IMMEDIATE`), no bare
 `SELECT`, and `set_outputs` unavailable because a job cannot return rows. It also needs `CREATE JOB`
 on the connection user and a non-zero `JOB_QUEUE_PROCESSES`, neither of which the connection check

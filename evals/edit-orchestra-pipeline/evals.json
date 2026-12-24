@@ -2049,6 +2049,57 @@
       ]
     },
     {
+      "id": "oracle-scheduler-job-wraps-a-plain-dml-statement",
+      "prompt": "We have one big MERGE that reloads warehouse.dim_customer from stg.customer_delta. It takes about 35 minutes on Oracle and we want it as its own Orchestra task after the nightly load. The Oracle connection is oracle_prod_51204. Don't deploy it.",
+      "expected_output": "An ORACLE / ORACLE_RUN_QUERY task with execution_mode: SCHEDULER_JOB, since 35 minutes is past what synchronous mode allows. statement can be the plain MERGE on its own: Orchestra wraps a single plain INSERT, UPDATE, DELETE or MERGE in a PL/SQL block for you in this mode, so it does not have to be hand-wrapped in BEGIN ... END. The 4,000-byte cap still counts any BEGIN/END Orchestra adds, so a statement near that size belongs in a stored procedure the block calls instead. set_outputs stays off, because a scheduler job cannot return rows.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the ORACLE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "ORACLE"
+        },
+        {
+          "text": "Uses the ORACLE_RUN_QUERY job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "ORACLE_RUN_QUERY"
+        },
+        {
+          "text": "execution_mode is SCHEDULER_JOB, since the MERGE runs past the synchronous limits",
+          "check": "some_task",
+          "field": "parameters.execution_mode",
+          "equals": "SCHEDULER_JOB"
+        },
+        {
+          "text": "statement contains the MERGE against the target table",
+          "check": "regex",
+          "pattern": "MERGE\\s+INTO",
+          "ignore_case": true
+        },
+        {
+          "text": "States that a single plain INSERT, UPDATE, DELETE or MERGE does not need hand-wrapping in BEGIN ... END for SCHEDULER_JOB mode, because Orchestra wraps one such statement in a PL/SQL block for you"
+        },
+        {
+          "text": "Keeps the 4,000-byte cap in view, counting any BEGIN/END Orchestra adds, and moves longer logic into a stored procedure rather than growing the statement"
+        },
+        {
+          "text": "Does not set set_outputs on the scheduler-job task, since a job cannot return rows"
+        }
+      ]
+    },
+    {
       "id": "oracle-run-query-outputs-are-upper-cased",
       "prompt": "Add an Oracle task to pipeline.yml that reads the newest batch id out of ops.load_batches, then pass that batch id into the Python task that already runs after it. The Oracle connection is oracle_prod_51204. Don't deploy it.",
       "expected_output": "An ORACLE / ORACLE_RUN_QUERY task left on the default execution_mode: SYNCHRONOUS with set_outputs: true, whose statement ends in a SELECT — outputs come from the rows of the last statement, so a script ending in a PL/SQL block would return nothing. The Python task depends_on it and reads the value through ORCHESTRA.PIPELINE_RUN_TASKS['<task_id>'].OUTPUTS['results'][0], with the column key in UPPER CASE (e.g. ['BATCH_ID']) because Oracle upper-cases column names unless the query quotes them. Should note set_outputs is only available in synchronous mode.",
