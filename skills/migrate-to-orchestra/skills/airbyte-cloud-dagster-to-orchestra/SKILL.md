@@ -44,7 +44,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Find the Airbyte resource** — locate `AirbyteCloudResource` and the `connection_id` passed to `build_airbyte_assets` / asset specs.
-2. **Find/create the Orchestra connection** — in Orchestra Settings -> Connections, confirm an Airbyte Cloud connection exists. Its name goes in `connection:`.
+2. **Find/create the Orchestra connection** — in Orchestra under Connections -> Integrations, confirm an Airbyte Cloud connection exists. Its name goes in `connection:`.
 3. **Replace the asset(s) with a task block** — one Orchestra task per Airbyte `connection_id`, copying the UUID verbatim.
 4. **Set `job_type`** — `sync` normally, `reset` if the Dagster code performs a reset.
 5. **Wire dependencies** — convert upstream asset dependencies to `depends_on:`.

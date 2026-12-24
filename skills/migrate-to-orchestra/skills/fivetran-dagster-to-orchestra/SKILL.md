@@ -43,7 +43,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Find the Fivetran resource** — locate `FivetranResource` and the `connector_id` passed to `build_fivetran_assets`.
-2. **Verify/create the Orchestra connection** — Settings -> Connections -> Fivetran with API key + secret. Note its name.
+2. **Verify/create the Orchestra connection** — Connections -> Integrations -> Fivetran with API key + secret. Note its name.
 3. **Replace assets with a task block** — one task per connector.
 4. **Wire dependencies** — convert upstream asset deps to `depends_on:`.
 

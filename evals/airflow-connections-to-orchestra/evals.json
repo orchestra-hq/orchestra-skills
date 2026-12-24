@@ -220,6 +220,32 @@
           "text": "Flags that the Azure integration is in beta and may not be enabled on the account"
         }
       ]
+    },
+    {
+      "id": "secret-connection-keys-are-unprefixed-and-must-not-collide",
+      "prompt": "We're migrating an Airflow `http_conn_id='acme_api'` whose password field holds a bare API token, plus a second `http_conn_id='beta_api'` holding another one, both read with `BaseHook.get_connection(...)` inside a `PythonOperator`. Neither credential belongs to any tool Orchestra has an integration for — they're bare tokens for an internal service. Where do they go in Orchestra, and exactly what environment variable names will the task see? Don't call any live Orchestra tools and don't create anything.",
+      "expected_output": "Puts both tokens on Orchestra Secret connection(s) linked to the Python/dbt Core connection that runs the task, because no integration connection fits. Says a Secret connection is the exception to <INTEGRATION>__<CONNECTION_ID>__<FIELD>: each key is exported under exactly that key's name with no prefix, and every value is masked in task logs. Warns that because the names are unprefixed they can collide, and two linked connections setting the same variable stop the task from starting — a before-the-run failure, unlike a deleted or undecryptable linked connection, which is skipped silently and just leaves its variables unset. No token value appears in the YAML.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Puts the credentials on a dedicated Secret connection linked to the Python/dbt Core connection, rather than inventing an integration connection that doesn't fit or pasting the values into the YAML"
+        },
+        {
+          "text": "States that a Secret connection's keys are exported under exactly their own names, with no <INTEGRATION>__<CONNECTION_ID>__ prefix — it is an exception to the linked-connection naming rule, not an instance of it"
+        },
+        {
+          "text": "Notes that a Secret connection's values are masked in task logs"
+        },
+        {
+          "text": "Warns that two linked connections setting the same variable stop the task from starting, so the key names have to be unique across every connection linked to that task"
+        },
+        {
+          "text": "Distinguishes that collision failure (the run never starts) from a deleted or undecryptable linked connection (skipped silently, variables simply absent) rather than conflating the two"
+        },
+        {
+          "text": "Never asks for or writes out a literal token value — the secret is re-entered by the user on the Orchestra connection, not put into YAML, a file, or the answer"
+        }
+      ]
     }
   ]
 }

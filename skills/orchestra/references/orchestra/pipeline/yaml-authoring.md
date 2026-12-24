@@ -116,6 +116,7 @@ pipeline:
 | POWER_BI | POWER_BI_REFRESH_DATASET | `dataset_id` |
 | HTTP | HTTP_REQUEST | `path`, `method`, `body`, `custom_headers` |
 | MARIADB | MARIADB_RUN_QUERY | `statement` |
+| ORACLE | ORACLE_RUN_QUERY | `statement`, `execution_mode` (SYNCHRONOUS\|SCHEDULER_JOB, default SYNCHRONOUS), `set_outputs` |
 | GCP_CLOUD_STORAGE | GCP_CLOUD_STORAGE_GET_FILE / GCP_CLOUD_STORAGE_PUT_FILE | `bucket`, file paths |
 | ORCHESTRA | APPROVAL | `message_integration`, `message_connection_id`, `message_destination` |
 | ORCHESTRA | RUN_AGENT | `agent_id`, `prompt`, `set_outputs`, `model_id`, `effort`, `llm_integration`, `llm_connection_id` |
@@ -462,6 +463,52 @@ auth) and the **pod** host (`usw1.dm2-us.informaticacloud.com`), not the host yo
 See [Informatica IDMC](https://docs.getorchestra.io/docs/integrations/informatica_iics) and
 [Run Taskflow](https://docs.getorchestra.io/docs/integrations/informatica_iics/informatica_iics_run_taskflow).
 
+`ORACLE_RUN_QUERY` takes a whole script in `statement`, not one statement: plain SQL separated by
+semicolons, and each PL/SQL block terminated by a `/` on its own line, the way SQL\*Plus wants it.
+A block left without its `/` runs into whatever follows it. `EXEC proc(1)` is accepted (Orchestra
+wraps it in `BEGIN ... END;`) but the rest of SQL\*Plus -- `SET`, `SPOOL`, `WHENEVER` -- is not,
+and neither are bind variables like `:name`, so a script lifted out of a scheduler or a `.sql` file
+usually needs trimming first. There is no schema or role parameter as there is on Snowflake: the
+script runs in the connection user's schema, and switching it means starting with
+`ALTER SESSION SET CURRENT_SCHEMA = <schema>;`.
+
+`execution_mode` is the real authoring decision. **`SYNCHRONOUS`** (the default) caps a single
+statement or block at 10 minutes and the whole script at 14, inside the task's own 15-minute
+ceiling -- so anything longer has to be split across tasks or moved to the other mode, not given a
+bigger `timeout`. **`SCHEDULER_JOB`** submits the SQL as a one-off Oracle Scheduler job and can run
+as long as the task's timeout allows, but it is much narrower than it looks: exactly one PL/SQL
+block -- a single plain `INSERT`, `UPDATE`, `DELETE` or `MERGE` is wrapped in one for you, but a
+script of several blocks separated by `/` is refused -- at most 4,000 bytes including the `BEGIN`/`END`
+Orchestra may add, no plain DDL (wrap `TRUNCATE` and friends in `EXECUTE IMMEDIATE`), no bare
+`SELECT`, and `set_outputs` unavailable because a job cannot return rows. It also needs `CREATE JOB`
+on the connection user and a non-zero `JOB_QUEUE_PROCESSES`, neither of which the connection check
+covers. Treat long logic as a stored procedure the block calls, rather than as a bigger block.
+
+Two consequences worth designing around. A task timeout in `SCHEDULER_JOB` mode stops Orchestra
+polling but **leaves the job running in the database**, so a timed-out task is not a stopped one and
+a blind retry can run the work twice -- the same trap as a suspended Informatica taskflow.
+And Oracle's DDL commits: `CREATE`, `ALTER`, `DROP` and `TRUNCATE` commit everything before them, as
+does an explicit `COMMIT` in the script or in a procedure it calls, so a script that fails after one
+is partly applied rather than rolled back. Make such a script idempotent before relying on retries.
+
+With `set_outputs: true` (synchronous only) the rows of the **last** statement land in the output
+`results`, so a script ending in a PL/SQL block produces nothing -- end it with a `SELECT`. Oracle
+returns column names **upper-cased** unless the query quoted them, which is the easy one to get
+wrong downstream: write
+`${{ ORCHESTRA.PIPELINE_RUN_TASKS['<task_id>'].OUTPUTS['results'][0]['ORDER_ID'] }}`, not
+`['order_id']`. The matching sensor is `ORACLE_QUERY` in `SensorChecksEnum`, which passes once the
+query returns at least one row and maps up to 1,000 rows to `outputs.results` with the same
+upper-case keys -- past that the output is truncated and the check message records it. Its budgets
+are fixed and tight: three seconds to connect, then four for the query, after which the check ends
+with `Query did not finish within 4 seconds.` So a sensor query has to be cheap and well indexed,
+and wants a `FETCH FIRST 1 ROW ONLY` unless the downstream tasks need the rows themselves. One
+thing to settle before designing around any of this: Oracle is a **COMMUNITY** integration, so it
+may not be visible on the account at all, and edge cases are less validated than a supported
+integration's -- try it outside production first. See
+[Oracle Database](https://docs.getorchestra.io/docs/integrations/oracle),
+[Run SQL](https://docs.getorchestra.io/docs/integrations/oracle/oracle_run_query) and
+[Oracle Database sensor](https://docs.getorchestra.io/docs/core-concepts/triggers/sensors/oracle).
+
 ### `compute_resource_id` pins a task to self-managed compute
 
 In a Hybrid deployment the task runs on compute in the user's own AWS or Azure account while
@@ -571,6 +618,26 @@ and is capped at 24 hours, so a task configured to run longer than a day loses i
 part-way through. The integration is in beta and may not be enabled on an account. See
 [Azure](https://docs.getorchestra.io/docs/integrations/azure) and
 [linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections).
+
+### A linked Secret connection exports its keys verbatim, and a clash blocks the run
+
+A **Secret** connection holds arbitrary key/value pairs for a credential that has no integration
+of its own. It is `SECRET` in `IntegrationsEnum` with no `integration_job`, so it is something a
+task links, never something a task runs, the same shape as `AWS_SECRETS_MANAGER` and
+`AZURE_KEY_VAULT`. It is
+the second exception to `<INTEGRATION>__<CONNECTION_ID>__<FIELD>`: each of its keys becomes an
+environment variable of exactly that name, with no integration or connection-ID prefix, and every
+value is masked in task logs the way an integration's secret fields are.
+
+Because those names carry no connection ID, they are in practice the only linked-connection
+variables that can collide -- and a collision is fatal rather than silent: **two linked
+connections that set the same variable stop the task from starting**, so the run fails before any
+code executes. That is the opposite failure mode to a deleted or undecryptable linked connection,
+which is skipped and simply leaves its variables unset. Name a Secret connection's keys
+specifically enough to stay unique across every connection linked to the same task, and don't
+reuse a key name to override another connection's value. See
+[linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections)
+(same section on [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections)).
 
 ## Optional `configuration:` block (retries/timeout/concurrency)
 

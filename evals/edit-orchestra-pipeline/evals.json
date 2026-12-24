@@ -1983,6 +1983,228 @@
           "text": "Makes clear this changes only what happens to the remaining iterations — the failing region still fails, so it still needs diagnosing, and the setting is not a substitute for an alert on the failure"
         }
       ]
+    },
+    {
+      "id": "oracle-scheduler-job-mode-for-long-plsql",
+      "prompt": "Our nightly reconciliation is a PL/SQL procedure, finance_pkg.reconcile_ledger, that runs for about 40 minutes in Oracle. It's on a database cron job today and we want Orchestra to run it after the dbt build instead, and to fail the pipeline if it fails. The Oracle connection is oracle_prod_51204. Don't deploy it.",
+      "expected_output": "An ORACLE / ORACLE_RUN_QUERY task depending on the dbt task, with execution_mode: SCHEDULER_JOB, because 40 minutes is past what synchronous mode allows — 10 minutes for a single statement or block, 14 for the whole script, inside the task's own 15-minute ceiling — and raising timeout does not lift those. statement is a single PL/SQL block calling the procedure (BEGIN finance_pkg.reconcile_ledger; END;), not a script of several blocks separated by /, and set_outputs is left off because a scheduler job cannot return rows. An explicit timeout should be set, with the warning that it only stops Orchestra polling: the job keeps running in the database, so a timed-out task has not stopped the work and a blind retry can run it twice. Should tell the user the connection user needs CREATE JOB and the database needs JOB_QUEUE_PROCESSES above 0, neither of which the connection check covers, and that the block is capped at 4,000 bytes so longer logic belongs in the stored procedure it calls.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the ORACLE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "ORACLE"
+        },
+        {
+          "text": "Uses the ORACLE_RUN_QUERY job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "ORACLE_RUN_QUERY"
+        },
+        {
+          "text": "execution_mode is SCHEDULER_JOB, since the procedure runs past the synchronous limits",
+          "check": "some_task",
+          "field": "parameters.execution_mode",
+          "equals": "SCHEDULER_JOB"
+        },
+        {
+          "text": "statement is a single PL/SQL block calling the procedure",
+          "check": "regex",
+          "pattern": "finance_pkg\\.reconcile_ledger"
+        },
+        {
+          "text": "Sets an explicit timeout on the Oracle task rather than relying on the default",
+          "check": "regex",
+          "pattern": "timeout:"
+        },
+        {
+          "text": "Explains that synchronous mode caps a single statement or block at 10 minutes and the whole script at 14, inside the task's 15-minute ceiling, so a longer timeout would not have made SYNCHRONOUS work"
+        },
+        {
+          "text": "Does not set set_outputs on the scheduler-job task, and says query results are unavailable in that mode"
+        },
+        {
+          "text": "Warns that a task timeout only stops Orchestra polling and the Oracle Scheduler job keeps running in the database, so retrying blind can run the work twice"
+        },
+        {
+          "text": "States the connection user needs CREATE JOB and the database needs JOB_QUEUE_PROCESSES above 0, and that a passing connection check does not prove either"
+        },
+        {
+          "text": "Notes the single block is capped at 4,000 bytes including any BEGIN/END Orchestra adds, so longer logic stays in the stored procedure"
+        },
+        {
+          "text": "Does not emit a script of several PL/SQL blocks separated by / in SCHEDULER_JOB mode, which is refused"
+        }
+      ]
+    },
+    {
+      "id": "oracle-scheduler-job-wraps-a-plain-dml-statement",
+      "prompt": "We have one big MERGE that reloads warehouse.dim_customer from stg.customer_delta. It takes about 35 minutes on Oracle and we want it as its own Orchestra task after the nightly load. The Oracle connection is oracle_prod_51204. Don't deploy it.",
+      "expected_output": "An ORACLE / ORACLE_RUN_QUERY task with execution_mode: SCHEDULER_JOB, since 35 minutes is past what synchronous mode allows. statement can be the plain MERGE on its own: Orchestra wraps a single plain INSERT, UPDATE, DELETE or MERGE in a PL/SQL block for you in this mode, so it does not have to be hand-wrapped in BEGIN ... END. The 4,000-byte cap still counts any BEGIN/END Orchestra adds, so a statement near that size belongs in a stored procedure the block calls instead. set_outputs stays off, because a scheduler job cannot return rows.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the ORACLE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "ORACLE"
+        },
+        {
+          "text": "Uses the ORACLE_RUN_QUERY job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "ORACLE_RUN_QUERY"
+        },
+        {
+          "text": "execution_mode is SCHEDULER_JOB, since the MERGE runs past the synchronous limits",
+          "check": "some_task",
+          "field": "parameters.execution_mode",
+          "equals": "SCHEDULER_JOB"
+        },
+        {
+          "text": "statement contains the MERGE against the target table",
+          "check": "regex",
+          "pattern": "MERGE\\s+INTO",
+          "ignore_case": true
+        },
+        {
+          "text": "States that a single plain INSERT, UPDATE, DELETE or MERGE does not need hand-wrapping in BEGIN ... END for SCHEDULER_JOB mode, because Orchestra wraps one such statement in a PL/SQL block for you"
+        },
+        {
+          "text": "Keeps the 4,000-byte cap in view, counting any BEGIN/END Orchestra adds, and moves longer logic into a stored procedure rather than growing the statement"
+        },
+        {
+          "text": "Does not set set_outputs on the scheduler-job task, since a job cannot return rows"
+        }
+      ]
+    },
+    {
+      "id": "oracle-run-query-outputs-are-upper-cased",
+      "prompt": "Add an Oracle task to pipeline.yml that reads the newest batch id out of ops.load_batches, then pass that batch id into the Python task that already runs after it. The Oracle connection is oracle_prod_51204. Don't deploy it.",
+      "expected_output": "An ORACLE / ORACLE_RUN_QUERY task left on the default execution_mode: SYNCHRONOUS with set_outputs: true, whose statement ends in a SELECT — outputs come from the rows of the last statement, so a script ending in a PL/SQL block would return nothing. The Python task depends_on it and reads the value through ORCHESTRA.PIPELINE_RUN_TASKS['<task_id>'].OUTPUTS['results'][0], with the column key in UPPER CASE (e.g. ['BATCH_ID']) because Oracle upper-cases column names unless the query quotes them. Should note set_outputs is only available in synchronous mode.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "Uses the ORACLE integration",
+          "check": "some_task",
+          "field": "integration",
+          "equals": "ORACLE"
+        },
+        {
+          "text": "Uses the ORACLE_RUN_QUERY job",
+          "check": "some_task",
+          "field": "integration_job",
+          "equals": "ORACLE_RUN_QUERY"
+        },
+        {
+          "text": "set_outputs is enabled so the rows are available downstream",
+          "check": "some_task",
+          "field": "parameters.set_outputs",
+          "equals": true
+        },
+        {
+          "text": "The downstream task reads the rows from the results output",
+          "check": "regex",
+          "pattern": "OUTPUTS\\[['\"]results['\"]\\]"
+        },
+        {
+          "text": "The column key is referenced in upper case, as Oracle returns it",
+          "check": "regex",
+          "pattern": "\\[['\"]BATCH_ID['\"]\\]"
+        },
+        {
+          "text": "Explains that Oracle returns column names upper-cased unless the query quoted them, so a lower-case key in the downstream reference finds nothing"
+        },
+        {
+          "text": "States that outputs come from the rows of the last statement, so a script ending in a PL/SQL block has no outputs and should end with a SELECT instead"
+        },
+        {
+          "text": "Notes that set_outputs is unavailable in Oracle Scheduler job mode, so the task stays on synchronous execution"
+        }
+      ]
+    },
+    {
+      "id": "oracle-sensor-query-must-fit-the-four-second-budget",
+      "prompt": "We want a pipeline that only runs once the ERP has written today's rows into erp.orders in Oracle. erp.orders is a big table. The Oracle connection is oracle_prod_51204. The downstream tasks don't need the rows, just the go-ahead. Don't deploy it.",
+      "expected_output": "A top-level sensors: block with a check using integration: ORACLE and sensor_type: ORACLE_QUERY, whose SQL is bounded with FETCH FIRST 1 ROW ONLY — the sensor only gates the run and nothing downstream reads the rows, so there is no reason to return more than one. Should explain the sensor's fixed budgets: three seconds to connect and four for the query, after which the check ends with `Query did not finish within 4 seconds.`, which is why a query over a big table needs to be bounded and indexed rather than given a longer timeout. Should also flag that Oracle is a COMMUNITY integration, so it may not be visible on the account and is worth validating outside production first.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Output is a valid YAML document",
+          "check": "valid_yaml"
+        },
+        {
+          "text": "Pipeline declares version v1",
+          "check": "yaml_eq",
+          "path": "version",
+          "value": "v1"
+        },
+        {
+          "text": "An ORACLE_QUERY sensor check is used, not a near-miss name such as ORACLE_RUN_QUERY or ORACLE_SQL",
+          "check": "regex",
+          "pattern": "sensor_type:\\s*ORACLE_QUERY\\b"
+        },
+        {
+          "text": "The check's integration is ORACLE",
+          "check": "regex",
+          "pattern": "integration:\\s*ORACLE\\b"
+        },
+        {
+          "text": "The sensor query is bounded with FETCH FIRST, since nothing downstream reads the rows",
+          "check": "regex",
+          "pattern": "FETCH\\s+FIRST",
+          "ignore_case": true
+        },
+        {
+          "text": "The query references the erp.orders table",
+          "check": "regex",
+          "pattern": "erp\\.orders",
+          "ignore_case": true
+        },
+        {
+          "text": "States the sensor allows three seconds to connect and four for the query, and that exceeding it ends the check with 'Query did not finish within 4 seconds.'"
+        },
+        {
+          "text": "Explains that a slow sensor query has to be made cheap and indexed rather than given a longer timeout, because the four-second budget is fixed and not a configurable field"
+        },
+        {
+          "text": "Flags that Oracle is a COMMUNITY integration, so it may not be visible on the account and should be validated outside production before being relied on"
+        },
+        {
+          "text": "Does not model the wait as a task in the pipeline; it lives only under sensors:"
+        }
+      ]
     }
   ]
 }

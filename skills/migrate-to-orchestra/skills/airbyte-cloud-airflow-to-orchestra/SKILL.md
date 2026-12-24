@@ -46,7 +46,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the Airflow task** — locate `AirbyteTriggerSyncOperator` in the DAG. Note `connection_id` and `airbyte_conn_id`.
-2. **Find/create the Orchestra connection** — in Orchestra Settings → Connections, confirm a connection of type *Airbyte Cloud* exists. Its name goes in `connection:`.
+2. **Find/create the Orchestra connection** — in Orchestra under Connections → Integrations, confirm a connection of type *Airbyte Cloud* exists. Its name goes in `connection:`.
 3. **Replace operator with task block** — use the YAML structure above, copying `connection_id` verbatim.
 4. **Drop any paired `AirbyteSensor`** — Orchestra's sync task already polls; the sensor is redundant.
 5. **Wire dependencies** — convert Airflow `>>` / `set_upstream` chains to `depends_on:` lists.

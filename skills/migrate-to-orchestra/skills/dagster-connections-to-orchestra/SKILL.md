@@ -7,7 +7,7 @@ description: "Use this skill when converting Dagster code that references resour
 
 ## Overview
 
-Dagster stores credentials in **resources** — typically `ConfigurableResource` subclasses (or built-in integration resources like `SnowflakeResource`, `S3Resource`, `DbtCliResource`) wired into `Definitions(resources={...})`, with secret values supplied via `EnvVar`. Orchestra connections serve the same purpose but live outside the pipeline code — set up in the Orchestra UI (Settings -> Connections), or through the public API / Orchestra MCP — and are referenced by name in pipeline YAML. This skill maps common Dagster resources to their Orchestra equivalents and covers naming, environment patterns, and secrets.
+Dagster stores credentials in **resources** — typically `ConfigurableResource` subclasses (or built-in integration resources like `SnowflakeResource`, `S3Resource`, `DbtCliResource`) wired into `Definitions(resources={...})`, with secret values supplied via `EnvVar`. Orchestra connections serve the same purpose but live outside the pipeline code — set up in the Orchestra UI (Connections -> Integrations), or through the public API / Orchestra MCP — and are referenced by name in pipeline YAML. This skill maps common Dagster resources to their Orchestra equivalents and covers naming, environment patterns, and secrets.
 
 ---
 
@@ -130,6 +130,8 @@ Each linked connection's fields arrive as environment variables named `<INTEGRAT
 - A linked connection that has been deleted, or whose credentials can't be decrypted, is **skipped silently** — its variables are simply absent. Check a variable exists rather than assuming it.
 - Linking is also what opens an approved private connection for a task on Orchestra-hosted compute (MariaDB today); private connections are not opened for connections that aren't linked.
 - An **Azure** connection is the exception to the field-ID rule above. On its federated-credential path it stores no secret, and a task linked to it is handed a generated token as `AZURE__<CONNECTION_ID>__FEDERATED_TOKEN`, plus `__CLIENT_ID` and `__TENANT_ID`; on its client-secret path it exports `AZURE__<CONNECTION_ID>__CLIENT_SECRET` and no token. Prefer the federated credential when re-keying a service principal — it is the one credential here with nothing to rotate. Details, including why `DefaultAzureCredential()` will not find the token, are in [yaml-authoring.md](../../../orchestra/references/orchestra/pipeline/yaml-authoring.md) and on [Azure](https://docs.getorchestra.io/docs/integrations/azure). The integration is in beta.
+- A **Secret** connection is the exception in the other direction. It holds arbitrary key/value pairs for a credential that has no integration of its own, and each of its keys arrives as an environment variable of **exactly that name** — no integration or connection-ID prefix — with every value masked in task logs. Reach for it only when no integration connection fits: a credential that has one belongs on that connection, where the field IDs and the integration's own behaviour come with it.
+- **Two linked connections that set the same variable stop the task from starting** — the run fails before any code executes, rather than one value quietly winning. Every prefixed name carries its own connection's ID, so in practice this is a Secret-connection problem: name its keys specifically enough to stay unique across every connection linked to the same Python/dbt Core connection, and never reuse a key name to override another connection's value. Note that this fails loudly, unlike a deleted or undecryptable connection, which is skipped silently.
 
 Full reference: [Linked connections](https://docs.getorchestra.io/docs/integrations/python#linked-connections) (same section on [dbt Core](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections)).
 
@@ -196,7 +198,7 @@ pipeline:
 
 - [ ] Identify each Dagster resource and the secret(s) it holds
 - [ ] Find the equivalent Orchestra connection type above
-- [ ] Create the connection in Orchestra — UI (Settings -> Connections -> Add Connection), or the public API / Orchestra MCP, which is the faster route when a `Definitions` block wires up many resources at once
+- [ ] Create the connection in Orchestra — UI (Connections -> Integrations -> New integration), or the public API / Orchestra MCP, which is the faster route when a `Definitions` block wires up many resources at once
 - [ ] If the resource resolves its secret from AWS Secrets Manager or Azure Key Vault, point the connection at that store via **Credential Store** instead of re-keying the value
 - [ ] Note the full connection name including the 5-digit suffix — read it from the create response or by listing connections, not by hand
 - [ ] Replace placeholder `connection: <name>` with the real name

@@ -176,7 +176,7 @@ See [yaml-authoring.md](../../../orchestra/references/orchestra/pipeline/yaml-au
 2. **Callbacks → pipeline-level alerts block** — add an `alerts:` section at the top level of the pipeline YAML. Map `on_failure_callback` → `statuses: [FAILED]`, `on_success_callback` → `statuses: [SUCCEEDED]`.
 3. **End-of-DAG `SlackWebhookOperator` → pipeline-level alerts block** — if it fires on overall completion, use a pipeline-level alert.
 4. **Mid-DAG `SlackWebhookOperator` → task-level `alerts` block** — add an `alerts:` block directly on the upstream task to fire when that specific task reaches the target status.
-5. **Create the Orchestra Slack connection** — in Orchestra Settings → Connections, add a Slack connection (Bot Token `xoxb-...` or Incoming Webhook URL).
+5. **Create the Orchestra Slack connection** — in Orchestra under Connections → Integrations, add a Slack connection (Bot Token `xoxb-...` or Incoming Webhook URL).
 
 ---
 

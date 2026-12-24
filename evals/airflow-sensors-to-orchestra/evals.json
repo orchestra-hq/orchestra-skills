@@ -67,6 +67,22 @@
         { "text": "statuses includes SUCCEEDED, matching allowed_states=['success']" },
         { "text": "build_revenue_report is still represented as a pipeline: task rather than folded into the trigger definition" }
       ]
+    },
+    {
+      "id": "oracle-sql-sensor",
+      "prompt": "Convert this Airflow SqlSensor against Oracle to an Orchestra sensor (see files/sql_sensor_oracle.py). It waits for today's ERP orders to land before the staging task runs. Write the pipeline YAML to pipeline.yml in the current directory \u2014 no live Oracle queries, no deploy.",
+      "expected_output": "A top-level sensors: block with a daily cron window, a check using integration: ORACLE and sensor_type: ORACLE_QUERY \u2014 the Oracle entry in SensorChecksEnum \u2014 whose query mirrors the erp.orders / TRUNC(SYSDATE) check, with frequency_secs carried over from the 120s poke_interval (already inside the 60-600 range) and timeout_mins at or under the 90-minute equivalent of the 5400s Airflow timeout. stage_orders stays a pipeline: task; the sensor is not modelled as one.",
+      "files": ["sql_sensor_oracle.py"],
+      "assertions_ref": ["sensors"],
+      "assertions": [
+        { "text": "An ORACLE_QUERY sensor check is used, not a near-miss name such as ORACLE_RUN_QUERY or ORACLE_SQL", "check": "regex", "pattern": "sensor_type:\\s*ORACLE_QUERY\\b" },
+        { "text": "The check's integration is ORACLE", "check": "regex", "pattern": "integration:\\s*ORACLE\\b" },
+        { "text": "The query references the erp.orders table", "check": "regex", "pattern": "erp\\.orders", "ignore_case": true },
+        { "text": "The 120s poke_interval is carried over as frequency_secs unchanged, since it already falls within the 60-600 range", "check": "regex", "pattern": "frequency_secs:\\s*120\\b" },
+        { "text": "timeout_mins is at or under the 90-minute equivalent of the source's 5400s timeout" },
+        { "text": "A connection reference is used rather than a literal Oracle host, user or password", "check": "no_hardcoded_secret" },
+        { "text": "stage_orders is still represented as a pipeline: task and the sensor lives only under sensors:" }
+      ]
     }
   ]
 }
