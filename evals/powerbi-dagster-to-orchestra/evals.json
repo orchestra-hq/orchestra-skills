@@ -15,7 +15,9 @@
         { "text": "parameters use dataflow_id, not dataset_id (dataflow, not dataset, refresh)", "check": "regex", "pattern": "dataflow_id", "min_count": 1 },
         { "text": "No literal tenant_id/client_id/client_secret values are written into the YAML — the Azure service principal is represented via a connection: field", "check": "no_hardcoded_secret", "extra_keys": ["tenant_id", "client_id"] },
         { "text": "parameters use workspace_id (not an invented key like group_id) for the workspace" },
-        { "text": "No parameter keys are invented beyond dataflow_id, workspace_id, refresh_type, apply_refresh_policy" }
+        { "text": "No parameter keys are invented beyond dataflow_id, workspace_id, refresh_type, apply_refresh_policy" },
+        { "text": "Does not tell the user to grant the Entra application Power BI API permissions such as Tenant.Read.All or Tenant.ReadWrite.All, or to grant admin consent for them, when setting up the Power BI connection" },
+        { "text": "Where it covers service-principal setup, says the principal's access comes from being added to the Power BI workspace and from the Power BI tenant settings, not from API permissions on the app registration" }
       ]
     }
   ]
