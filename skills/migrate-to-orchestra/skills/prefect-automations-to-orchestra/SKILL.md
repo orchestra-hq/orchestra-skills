@@ -22,7 +22,7 @@ Prefect Automations react to external events (file arrivals, database state, web
 | `map_outputs` | pipes sensor query result to pipeline `inputs:` | declare matching key in pipeline `inputs:` |
 
 Valid `sensor_type` values (SensorChecksEnum):
-`ADLS_FILE`, `AWS_S3_FILE`, `CLICKHOUSE_QUERY`, `DATABRICKS_QUERY`, `FABRIC_SYNAPSE_QUERY`, `GCP_BIG_QUERY_QUERY`, `GCP_CLOUD_STORAGE_FILE`, `MARIADB_QUERY`, `MONGODB_QUERY`, `MYSQL_QUERY`, `ORCHESTRA_PIPELINE_STATUS`, `ORCHESTRA_TASK_STATUS`, `ORCHESTRA_WEBHOOK_EVENT`, `POSTGRES_QUERY`, `SNOWFLAKE_QUERY`, `SFTP_FILE`, `SHAREPOINT_FILE`, `SQL_SERVER_QUERY`
+`ADLS_FILE`, `AWS_S3_FILE`, `CLICKHOUSE_QUERY`, `DATABRICKS_QUERY`, `FABRIC_SYNAPSE_QUERY`, `GCP_BIG_QUERY_QUERY`, `GCP_CLOUD_STORAGE_FILE`, `MARIADB_QUERY`, `MONGODB_QUERY`, `MYSQL_QUERY`, `ORACLE_QUERY`, `ORCHESTRA_PIPELINE_STATUS`, `ORCHESTRA_TASK_STATUS`, `ORCHESTRA_WEBHOOK_EVENT`, `POSTGRES_QUERY`, `SNOWFLAKE_QUERY`, `SFTP_FILE`, `SHAREPOINT_FILE`, `SQL_SERVER_QUERY`
 
 > Check the enum against the live pipeline schema before emitting a value — it grows as
 > Orchestra adds sensor types, so a list memorised from an older conversion goes stale.

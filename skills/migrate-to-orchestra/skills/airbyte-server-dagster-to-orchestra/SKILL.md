@@ -44,7 +44,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the resource** — `AirbyteResource(host=..., port=...)` indicates self-hosted; note the `connection_id` from the asset build.
-2. **Create/verify the Orchestra connection** — Settings -> Connections -> Airbyte Server, pointing at your host URL and credentials. Note its name.
+2. **Create/verify the Orchestra connection** — Connections -> Integrations -> Airbyte Server, pointing at your host URL and credentials. Note its name.
 3. **Replace assets with a task block** — one task per `connection_id`.
 4. **Set `job_type`** — `sync` or `reset`.
 5. **Wire dependencies**.

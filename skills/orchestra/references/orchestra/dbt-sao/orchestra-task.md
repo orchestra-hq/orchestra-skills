@@ -68,5 +68,7 @@ the change (or no-op) in the handoff so the user knows SAO is actually live.
 ## Resetting state
 
 If the user wants the next run to behave like a full refresh: Orchestra UI →
-Settings → Workspace → Asset management → **Purge state**. Debug logging for SAO decisions:
+Settings → Workspace → General → **State management**, then hover the **dbt Core** row and
+click the trash icon (**Purge state**). This resets state for the whole workspace, not one
+model, so every model rebuilds on the next run. Debug logging for SAO decisions:
 set env var `ORCHESTRA_DBT_DEBUG=true` on the task.

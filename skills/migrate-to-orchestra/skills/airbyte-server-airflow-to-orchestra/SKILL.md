@@ -43,7 +43,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the Airflow task** — locate `AirbyteTriggerSyncOperator`. Note the `airbyte_conn_id` (which holds the host) and the `connection_id` UUID.
-2. **Create/verify the Orchestra connection** — in Orchestra Settings → Connections, create a connection of type *Airbyte Server* pointing to your host URL and API credentials. Note its name.
+2. **Create/verify the Orchestra connection** — in Orchestra under Connections → Integrations, create a connection of type *Airbyte Server* pointing to your host URL and API credentials. Note its name.
 3. **Replace operator with task block** — use the YAML above.
 4. **Drop any paired `AirbyteSensor`** — redundant in Orchestra.
 5. **Wire dependencies**.

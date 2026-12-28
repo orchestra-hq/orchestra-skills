@@ -46,7 +46,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the Airflow task** — locate `TableauRefreshWorkbookOperator` or `TableauOperator`. Note `workbook_name`, `site_id`, and `tableau_conn_id`.
-2. **Create/verify the Orchestra connection** — in Orchestra Settings → Connections, create a *Tableau Cloud* connection with server URL, site name, and either a Personal Access Token (PAT) or a Connected App (direct trust JWT: client ID, secret ID, secret value, and the Tableau username to sign in as). The site is configured on the connection, not per-task.
+2. **Create/verify the Orchestra connection** — in Orchestra under Connections → Integrations, create a *Tableau Cloud* connection with server URL, site name, and either a Personal Access Token (PAT) or a Connected App (direct trust JWT: client ID, secret ID, secret value, and the Tableau username to sign in as). The site is configured on the connection, not per-task.
 3. **Replace operator with task block** — use the YAML above.
 4. **Drop any `TableauJobStatusSensor`** — Orchestra's task already polls for completion.
 5. **Wire dependencies** — convert `>>` chains to `depends_on:`.

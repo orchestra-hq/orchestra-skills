@@ -54,7 +54,7 @@ tags: []
 - [ ] Identify whether the task calls `server.workbooks.refresh()` (→ `TABLEAU_REFRESH_WORKBOOK`) or `server.datasources.refresh()` (→ `TABLEAU_REFRESH_EXTRACT`)
 - [ ] Extract the workbook/datasource name from the `.filter(name=...)` call or surrounding code comments
 - [ ] Extract or infer the Tableau project name (check filter chain, variable names, or ask the user)
-- [ ] Create an Orchestra Tableau Cloud connection via Integrations → New Connection → Tableau Cloud (server URL, site ID, and PAT name + value — or Connected App client ID, secret ID, secret value, and username if the flow used `TSC.JWTAuth`)
+- [ ] Create an Orchestra Tableau Cloud connection via Connections → Integrations → New integration → Tableau Cloud (server URL, site ID, and PAT name + value — or Connected App client ID, secret ID, secret value, and username if the flow used `TSC.JWTAuth`)
 - [ ] Note the connection name assigned by Orchestra (e.g. `tableau_cloud_prod_12345`)
 - [ ] Write the Orchestra task YAML using the structure above
 - [ ] Delete the Prefect `@task` function and any TSC imports no longer needed

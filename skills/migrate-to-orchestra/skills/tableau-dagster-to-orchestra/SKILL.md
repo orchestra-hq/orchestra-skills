@@ -46,7 +46,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Find the workspace + assets** — locate `TableauCloudWorkspace`, `load_tableau_asset_specs`, and the workbook/datasource being refreshed. Note `site_name`/`pod_name` and the workbook display name.
-2. **Create/verify the Orchestra connection** — Settings -> Connections -> Tableau Cloud with server URL, site name, and either a Personal Access Token (PAT) or a Connected App (direct trust JWT: client ID, secret ID, secret value, and the Tableau username to sign in as). Site lives on the connection.
+2. **Create/verify the Orchestra connection** — Connections -> Integrations -> Tableau Cloud with server URL, site name, and either a Personal Access Token (PAT) or a Connected App (direct trust JWT: client ID, secret ID, secret value, and the Tableau username to sign in as). Site lives on the connection.
 3. **Replace the asset with a task block** — use the workbook display name and its project.
 4. **Wire dependencies**.
 

@@ -79,7 +79,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Identify the Airflow tasks** — find all `BashOperator` or `SSHOperator` tasks running `dbt` commands. If using Cosmos, find the `DbtTaskGroup`.
-2. **Create/verify the Orchestra dbt Core connection** — in Orchestra Settings → Connections, create a *dbt Core* connection pointing to your Git repository (URL, branch, folder path) and your data warehouse credentials (via `profiles.yml` equivalent, or by linking an existing warehouse connection — see below). This is also where `package_manager` gets confirmed — see step 3.
+2. **Create/verify the Orchestra dbt Core connection** — in Orchestra under Connections → Integrations, create a *dbt Core* connection pointing to your Git repository (URL, branch, folder path) and your data warehouse credentials (via `profiles.yml` equivalent, or by linking an existing warehouse connection — see below). This is also where `package_manager` gets confirmed — see step 3.
 3. **Determine `package_manager`** — infer it from visible signals (lockfile/manifest in the repo, or an explicit `poetry run`/`uv run` invocation). If the source gives no such signal, don't silently default to `PIP`: add a `# MANUAL:` comment on the `package_manager` line so it surfaces in the migration checklist for the user to confirm/select when they set up the dbt Core connection.
 4. **Carry over `--project-dir`** — if the source passes `--project-dir <path>` or `cd`s into a subdirectory before running dbt, set `parameters.project_dir` to that path. Leave it `null` if the dbt project is at the repo root.
 5. **Consolidate commands** — collect the ordered dbt commands into a single semicolon-separated string for `parameters.commands`.
@@ -149,6 +149,7 @@ my_project:
 - A Snowflake connection using key-pair auth exports `SNOWFLAKE__PROD_12345__SNOWFLAKE_PRIVATE_KEY` instead of a password — check the integration's field IDs rather than assuming `password`.
 - A linked connection that has been deleted, or whose credentials can't be decrypted, is **skipped silently** — its variables are simply absent, so don't write a profile that assumes one is set.
 - Linking is also what opens an approved [private connection](https://docs.getorchestra.io/docs/deployment-options/private-connections) for a task on Orchestra-hosted compute; private connections are not opened for connections that aren't linked.
+- A **Secret** connection is the exception to the naming rule above: it holds arbitrary key/value pairs for a credential with no integration of its own, and exports each key under **exactly that name**, so `profiles.yml` reads it as `{{ env_var('MY_KEY') }}` with no prefix. Keep those key names unique across every connection linked to the dbt Core connection — **two linked connections that set the same variable stop the task from starting**, before dbt runs at all, rather than one value quietly winning.
 
 Full reference: [Linked connections](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections).
 

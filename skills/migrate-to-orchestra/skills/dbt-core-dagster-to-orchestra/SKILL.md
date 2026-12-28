@@ -51,7 +51,7 @@ pipeline:
 ## Conversion Steps
 
 1. **Find the dbt assets** — locate `@dbt_assets` / `DbtCliResource` and read the `dbt.cli([...])` command lists.
-2. **Create/verify the Orchestra dbt Core connection** — Settings -> Connections -> dbt Core, pointing at your Git repo (URL, branch, folder) and warehouse credentials. This is also where `package_manager` gets confirmed — see step 3.
+2. **Create/verify the Orchestra dbt Core connection** — Connections -> Integrations -> dbt Core, pointing at your Git repo (URL, branch, folder) and warehouse credentials. This is also where `package_manager` gets confirmed — see step 3.
 3. **Determine `package_manager`** — infer it from visible signals (lockfile/manifest in the repo). If the source gives no such signal, don't silently default to `PIP`: add a `# MANUAL:` comment on the `package_manager` line so it surfaces in the migration checklist for the user to confirm/select when they set up the dbt Core connection.
 4. **Carry over `project_dir`** — `DbtProject(project_dir=...)`'s value is a real task parameter, not connection config. Set `parameters.project_dir` to that subdirectory; leave it `null` if the dbt project is at the repo root.
 5. **Consolidate commands** — collect the dbt CLI calls into one semicolon-separated `commands` string. Convert each `dbt.cli(["build","--select","x"])` to `dbt build --select x;`.
@@ -120,6 +120,7 @@ my_project:
 - A Snowflake connection using key-pair auth exports `SNOWFLAKE__PROD_12345__SNOWFLAKE_PRIVATE_KEY` instead of a password — check the integration's field IDs rather than assuming `password`.
 - A linked connection that has been deleted, or whose credentials can't be decrypted, is **skipped silently** — its variables are simply absent, so don't write a profile that assumes one is set.
 - Linking is also what opens an approved [private connection](https://docs.getorchestra.io/docs/deployment-options/private-connections) for a task on Orchestra-hosted compute; private connections are not opened for connections that aren't linked.
+- A **Secret** connection is the exception to the naming rule above: it holds arbitrary key/value pairs for a credential with no integration of its own, and exports each key under **exactly that name**, so `profiles.yml` reads it as `{{ env_var('MY_KEY') }}` with no prefix. Keep those key names unique across every connection linked to the dbt Core connection — **two linked connections that set the same variable stop the task from starting**, before dbt runs at all, rather than one value quietly winning.
 
 Full reference: [Linked connections](https://docs.getorchestra.io/docs/integrations/dbt_core#linked-connections).
 

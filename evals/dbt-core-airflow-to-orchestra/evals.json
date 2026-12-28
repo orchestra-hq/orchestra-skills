@@ -72,6 +72,36 @@
         { "text": "Emits no dbt-version parameter on the DBT_CORE_EXECUTE task \u2014 the dbt major version comes from the repository's requirements.txt and there is no such task parameter" },
         { "text": "The two chained BashOperator tasks are consolidated into a single DBT_CORE_EXECUTE task's commands string rather than emitted as two separate tasks" }
       ]
+    },
+    {
+      "id": "secret-connection-env-var-unprefixed-in-profiles",
+      "prompt": "Convert this to an Orchestra DBT_CORE task: an Airflow `BashOperator` running `dbt build` with `env={'ACME_API_TOKEN': Variable.get('acme_api_token')}`, where the token is a licence key a dbt macro reads and no Orchestra integration covers it. Say where the token should live in Orchestra and exactly what the dbt project should reference for it. Write the pipeline YAML to pipeline.yml in the current directory — no live warehouse access, no deploy.",
+      "expected_output": "The token goes on an Orchestra Secret connection linked to the dbt Core connection, since no integration connection covers it. profiles.yml / the macro reads it as {{ env_var('ACME_API_TOKEN') }} — the key's own name, unprefixed — rather than an <INTEGRATION>__<CONNECTION_ID>__<FIELD> name, because a Secret connection is the exception to that naming rule. The answer notes the value is masked in task logs, and that two linked connections setting the same variable stop the task from starting before dbt runs at all, as opposed to a deleted linked connection, which is skipped silently. No token literal in the YAML.",
+      "files": [],
+      "assertions": [
+        {
+          "text": "Puts the credentials on a dedicated Secret connection linked to the Python/dbt Core connection, rather than inventing an integration connection that doesn't fit or pasting the values into the YAML"
+        },
+        {
+          "text": "States that a Secret connection's keys are exported under exactly their own names, with no <INTEGRATION>__<CONNECTION_ID>__ prefix — it is an exception to the linked-connection naming rule, not an instance of it"
+        },
+        {
+          "text": "Notes that a Secret connection's values are masked in task logs"
+        },
+        {
+          "text": "Warns that two linked connections setting the same variable stop the task from starting, so the key names have to be unique across every connection linked to that task"
+        },
+        {
+          "text": "Distinguishes that collision failure (the run never starts) from a deleted or undecryptable linked connection (skipped silently, variables simply absent) rather than conflating the two"
+        },
+        {
+          "text": "Writes no literal token value into the pipeline YAML or any file",
+          "check": "no_hardcoded_secret"
+        },
+        {
+          "text": "Shows the dbt project reading the token as env_var('<KEY>') using the key's own name, not an <INTEGRATION>__<CONNECTION_ID>__<FIELD> name"
+        }
+      ]
     }
   ]
 }

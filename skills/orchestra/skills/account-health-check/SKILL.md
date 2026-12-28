@@ -52,7 +52,7 @@ alerts:
   statuses: [FAILED, RUNNING_TIMEOUT]
   destinations: [{ integration: SLACK, destination: '#data-alerts' }]
 ```
-→ [Slack](https://docs.getorchestra.io/docs/alerts/slack) · [PagerDuty](https://docs.getorchestra.io/docs/alerts/pagerduty) · [Email](https://docs.getorchestra.io/docs/alerts/email) · [Datadog](https://docs.getorchestra.io/docs/alerts/datadog)
+→ [Slack](https://docs.getorchestra.io/docs/core-concepts/alerting/slack) · [PagerDuty](https://docs.getorchestra.io/docs/core-concepts/alerting/pagerduty) · [Email](https://docs.getorchestra.io/docs/core-concepts/alerting/email) · [Datadog](https://docs.getorchestra.io/docs/core-concepts/alerting/datadog)
 
 ### D. Repeated tasks → MetaEngine
 **Rule:** when a pipeline repeats near-identical tasks differing only by a parameter (e.g. many `FIVETRAN_SYNC_ALL` with different `connector_id`, or dbt runs per source), it should use a MetaEngine `matrix` (a "for-each") instead of copy-paste.
@@ -70,14 +70,14 @@ Where a matrix already exists, check it sets `max_parallel` on purpose — a mat
 **Rule:** transformation tasks should emit metadata so Orchestra builds lineage and data assets.
 - **dbt Core**: confirm `manifest.json` + `run_results.json` artifacts are produced/uploaded (and state orchestration where used). Without them there's no lineage.
 - **dbt Cloud jobs** and **Coalesce jobs**: confirm metadata collection is enabled on the integration/connection.
-Flag any transform task with metadata off and recommend enabling it — lineage, column-level impact, and the triage skills all depend on it. → [dbt metadata/artifacts](https://docs.getorchestra.io/docs/guides/dbt-core/gha-setup) · [Metadata API](https://docs.getorchestra.io/docs/api)
+Flag any transform task with metadata off and recommend enabling it — lineage, column-level impact, and the triage skills all depend on it. → [dbt metadata/artifacts](https://docs.getorchestra.io/docs/guides/dbt-core/gha-setup) · [Metadata API](https://docs.getorchestra.io/api/introduction)
 
 ### F. Security — SSO & RBAC
 **Rule:** workspace should have SSO and RBAC configured (and consider IP restrictions).
 This is account-level (not visible in pipeline YAML) — surface it as a standing recommendation: enforce SSO, assign least-privilege roles, scope connections per role. → [Security & Data Protection](https://docs.getorchestra.io/docs/deployment-options/security)
 
 ### G. Auto-fix AI agents
-**Rule:** recommend setting up AI agents/agentic pipelines that can triage and auto-fix failures (the same flows as the `identify-pipeline-error` and `fix-pipeline-*` skills), so common breakages self-heal or arrive pre-diagnosed. → [AI Agent pipelines](https://docs.getorchestra.io/docs/core-concepts/pipelines/ai_agent) · [Agentic Workflow Templates](https://docs.getorchestra.io/docs/ai_agents)
+**Rule:** recommend setting up AI agents/agentic pipelines that can triage and auto-fix failures (the same flows as the `identify-pipeline-error` and `fix-pipeline-*` skills), so common breakages self-heal or arrive pre-diagnosed. → [AI Agent pipelines](https://docs.getorchestra.io/docs/core-concepts/pipelines/ai_agent) · [Templates](https://docs.getorchestra.io/docs/templates)
 
 ### H. Hybrid-deployment fit (Python-heavy workloads)
 **Rule:** if the account runs a lot of Python compute, hybrid deployment (compute in the customer's own environment, control plane in Orchestra) is often better for cost, scale, and data-residency/security.
